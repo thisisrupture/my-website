@@ -1,0 +1,44 @@
+# Render service definition.
+#
+# This tool lives inside the my-website repository, so `rootDir` tells Render to build
+# from this folder and ignore the Astro site around it — the same arrangement as
+# tools/sameness-index. Cloudflare Pages does the opposite: it builds the Astro site
+# and ignores this folder. One repository, several deployments, none aware of the
+# others.
+#
+# Note that the service is created in the Render dashboard rather than from this file,
+# so treat it as the record of what the settings should be rather than as what applies
+# them. tools/sameness-index/render.yaml says `plan: standard` while its service is
+# actually on Starter, which is what that drift looks like.
+#
+# All five secrets are sync:false: Render will not read them from here. You paste them
+# into the dashboard once and they are never in the repository.
+
+services:
+  - type: web
+    name: expectation-infrastructure
+    rootDir: tools/expectation-infrastructure
+    # python, not docker: no browser here. The interview is HTTP and Postgres, and the
+    # front end is plain HTML the app serves itself, so there is no build step to
+    # containerise.
+    runtime: python
+    region: frankfurt      # nearest to the eu-west-2 database
+    # Starter is enough: the work is one model call per turn and the waiting happens in
+    # Anthropic's API, not in memory. Revisit if concurrent interviews become a thing.
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # Supabase -> Settings -> Database -> Connection string (URI, session pooler)
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        sync: false          # set to the current model id you want to run the interview on
+      - key: CONSOLE_USER
+        sync: false
+      - key: CONSOLE_PASSWORD
+        sync: false          # without this the console refuses to serve at all
+      - key: PYTHON_VERSION
+        value: "3.12"

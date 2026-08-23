@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expectation Capture</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .panes{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;margin-top:20px;align-items:start}
+  @media(max-width:960px){.panes{grid-template-columns:1fr}}
+  #thread{display:flex;flex-direction:column;gap:16px;max-height:58vh;overflow-y:auto;padding-right:6px}
+  .msg{max-width:82%}
+  .msg.q{align-self:flex-start}
+  .msg.a{align-self:flex-end;text-align:right}
+  .msg .who{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);margin-bottom:4px}
+  .msg.q .body{background:var(--plane);border:1px solid var(--border);border-radius:12px;
+    border-top-left-radius:4px;padding:12px 14px;font-size:15px}
+  .msg.a .body{background:var(--ink-1);color:var(--surface-1);border-radius:12px;
+    border-bottom-right-radius:4px;padding:11px 14px}
+  .composer{margin-top:18px;border-top:1px solid var(--hair);padding-top:16px}
+  .composer .row{align-items:flex-end}
+  .composer button{flex:0 0 auto}
+  .cap{border-top:1px solid var(--hair);padding:10px 0;font-size:13px;color:var(--ink-2)}
+  .cap:first-child{border-top:0}
+  .cap b{color:var(--ink-1);font-weight:600}
+  .thinking{color:var(--ink-3);font-style:italic;font-size:13px}
+  .setup{max-width:560px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>Expectation capture</h1>
+    <p class="sub">A short conversation about work you actually do. There are no right answers and nothing to prepare.</p>
+    <p class="prov">Eight to twelve questions, about fifteen minutes. <a href="/map">See the map</a></p>
+  </div>
+  <button class="ghost" id="tt">Dark mode</button>
+</header>
+
+<!-- setup -->
+<div class="card setup" id="setup" style="margin-top:22px">
+  <h2>Before we start</h2>
+  <div class="row">
+    <div><label>Company</label><select id="org"></select></div>
+    <div><label>Department in scope</label><select id="dept"></select></div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <div><label>Your name</label><input id="name" placeholder="e.g. Priya Shah"></div>
+    <div><label>Your role</label><input id="title" placeholder="e.g. Brand Lead"></div>
+  </div>
+  <div style="margin-top:16px;display:flex;gap:10px;align-items:center">
+    <button id="start">Start</button>
+    <button class="ghost" id="newco">New company…</button>
+    <span id="ctxnote" class="muted"></span>
+  </div>
+
+  <div id="newform" style="display:none;margin-top:18px;border-top:1px solid var(--hair);padding-top:16px">
+    <div class="row">
+      <div><label>Company name</label><input id="co_name" placeholder="e.g. Northwind Medtech"></div>
+      <div><label>Sector</label><input id="co_sector" placeholder="e.g. Medtech"></div>
+    </div>
+    <div style="margin-top:12px">
+      <label>Ambition — what are they trying to become?</label>
+      <input id="co_ambition" placeholder="Everything below inherits this as a constraint">
+    </div>
+    <div style="margin-top:12px">
+      <label>Departments, comma separated</label>
+      <input id="co_depts" placeholder="Strategy, Market Intelligence, Comms, Go-to-market">
+    </div>
+    <div style="margin-top:14px"><button id="co_create">Create company</button></div>
+    <p class="muted" style="margin-top:12px">
+      A new company gets its own separate set of records. Nothing it says is ever visible
+      to another company. What carries across is the pattern library — the shapes standards
+      take — never anyone&rsquo;s words, work or market.
+    </p>
+  </div>
+  <p class="muted" style="margin-top:14px">
+    We record what gets accepted or sent back in your work, and why. We never record
+    judgements about people.
+  </p>
+</div>
+
+<div class="card" id="ctxcard" style="margin-top:20px;max-width:760px;display:none">
+  <h2 id="ctxhead">Client setup — what we need before interviewing anyone</h2>
+  <div id="ctx"></div>
+  <p class="muted" style="margin-top:12px">
+    Interviews still run without these, but the agent works blind and burns questions
+    learning the business instead of the work.
+  </p>
+</div>
+
+<!-- screener -->
+<div class="card" id="screener" style="margin-top:20px;max-width:780px;display:none">
+  <h2>Quick screener — two minutes, then we talk</h2>
+  <p class="muted" style="margin:-6px 0 16px">
+    Just the shape of your week. No judgement calls here — those come in the conversation.
+  </p>
+
+  <label>What do you produce that somebody else receives?</label>
+  <div id="prod"></div>
+  <button class="ghost" id="addprod" style="margin-top:8px">Add another</button>
+
+  <div style="margin-top:22px">
+    <label>What do you receive in order to do that work?</label>
+    <div id="recv"></div>
+    <button class="ghost" id="addrecv" style="margin-top:8px">Add another</button>
+  </div>
+
+  <div style="margin-top:22px">
+    <label>Where does the work and the information actually live?</label>
+    <input id="sys" placeholder="e.g. SharePoint, the shared drive, Salesforce, email">
+  </div>
+
+  <div style="margin-top:22px">
+    <label>Which of these goes wrong most often, or causes the most friction?</label>
+    <select id="worst"></select>
+  </div>
+
+  <div style="margin-top:20px"><button id="toInterview">Start the conversation</button></div>
+</div>
+
+<!-- interview -->
+<div class="panes" id="panes" style="display:none">
+  <div class="card">
+    <h2 id="scope">Interview</h2>
+    <div id="thread"></div>
+    <div class="composer">
+      <div class="row">
+        <div><textarea id="answer" placeholder="Type your answer — short and messy is fine"></textarea></div>
+        <button id="send">Send</button>
+      </div>
+      <p class="muted" style="margin-top:8px">Cmd/Ctrl + Enter to send.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Captured so far</h2>
+    <div id="captured"><p class="muted">Nothing yet — it fills as we talk.</p></div>
+  </div>
+</div>
+
+</div>
+<script>
+const $ = s => document.querySelector(s);
+let ORG=null, SESSION=null, CAPTURED=[];
+
+document.getElementById("tt").onclick = () => {
+  const d = document.documentElement.getAttribute("data-theme")==="dark" ? "light":"dark";
+  document.documentElement.setAttribute("data-theme", d);
+  $("#tt").textContent = d==="dark" ? "Light mode" : "Dark mode";
+};
+
+async function boot(){
+  const orgs = await (await fetch("/api/orgs")).json();
+  $("#org").innerHTML = orgs.map(o=>`<option value="${o.id}">${o.name}</option>`).join("");
+  await loadDepts(); await contextStatus();
+  $("#org").onchange = async () => { $("#ctxcard").style.display="none"; await loadDepts(); await contextStatus(); };
+}
+async function contextStatus(){
+  const rows = await (await fetch("/api/context?org_id="+$("#org").value)).json();
+  const req = rows.filter(r=>r.required), got = req.filter(r=>r.captured).length;
+  $("#ctxnote").innerHTML = got === req.length
+    ? ''
+    : `<a href="#" id="ctxopen">Client setup incomplete — ${got} of ${req.length}</a>`;
+  const open = document.getElementById("ctxopen");
+  if(open) open.onclick = async e => { e.preventDefault(); await loadContext(); };
+  if($("#ctxcard").style.display !== "none") await loadContext();
+}
+
+async function loadContext(){
+  $("#ctxcard").style.display = "block";
+  const rows = await (await fetch("/api/context?org_id="+$("#org").value)).json();
+  $("#ctx").innerHTML = rows.map(r=>`
+    <div style="border-top:1px solid var(--hair);padding:11px 0">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <span class="dot" style="margin-top:7px;background:${r.captured?"var(--good)":(r.required?"var(--serious)":"var(--ink-3)")}"></span>
+        <div style="flex:1">
+          <div>${r.label}${r.required?"":' <span class="muted">(optional)</span>'}</div>
+          <div class="muted" style="margin-top:2px">${r.why}</div>
+          <textarea data-key="${r.key}" placeholder="${r.captured?"":"Not captured yet"}"
+            style="margin-top:8px;min-height:52px"></textarea>
+        </div>
+      </div>
+    </div>`).join("")
+    + '<div style="margin-top:14px"><button class="ghost" id="ctxsave">Save context</button></div>';
+  $("#ctxsave").onclick = async () => {
+    for(const t of document.querySelectorAll("#ctx textarea")){
+      const v = t.value.trim(); if(!v) continue;
+      await fetch(`/api/context?org_id=${$("#org").value}&key=${t.dataset.key}`
+        + `&value=${encodeURIComponent(v)}`, {method:"PUT"});
+    }
+    await loadContext(); await contextStatus();
+  };
+}
+
+async function loadDepts(){
+  const d = await (await fetch("/api/departments?org_id="+$("#org").value)).json();
+  $("#dept").innerHTML = d.map(x=>`<option value="${x.id}">${x.name}</option>`).join("")
+    || '<option value="">(none yet)</option>';
+}
+
+$("#newco").onclick = () => {
+  const f = $("#newform");
+  f.style.display = f.style.display === "none" ? "block" : "none";
+};
+
+$("#co_create").onclick = async () => {
+  const name = $("#co_name").value.trim();
+  if(!name) return $("#co_name").focus();
+  const r = await fetch("/api/orgs", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      name,
+      sector: $("#co_sector").value.trim() || null,
+      ambition: $("#co_ambition").value.trim() || null,
+      departments: $("#co_depts").value.split(",").map(s=>s.trim()).filter(Boolean)
+    })});
+  if(!r.ok){ alert((await r.json()).detail || "Could not create company"); return; }
+  const {org_id} = await r.json();
+  const orgs = await (await fetch("/api/orgs")).json();
+  $("#org").innerHTML = orgs.map(o=>`<option value="${o.id}">${o.name}</option>`).join("");
+  $("#org").value = org_id;
+  $("#newform").style.display = "none";
+  await loadDepts();
+  $("#ctxhead").textContent = `Client setup — ${name}`;
+  await loadContext();
+  $("#ctxcard").scrollIntoView({behavior:"smooth", block:"start"});
+};
+
+$("#start").onclick = async () => {
+  const name = $("#name").value.trim();
+  if(!name) return $("#name").focus();
+  ORG = $("#org").value;
+  const r = await fetch("/api/session", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({org_id: ORG, subject_name: name, job_title: $("#title").value.trim() || null,
+                          department_id: $("#dept").value || null})});
+  const s = await r.json();
+  SESSION = s.session_id;
+  $("#setup").style.display = "none";
+  $("#ctxcard").style.display = "none";
+  $("#screener").style.display = "block";
+  $("#scope").textContent = `Interview — ${$("#dept").selectedOptions[0]?.text || "unscoped"}`;
+  initScreener();
+};
+
+function prodRow(){ return `<div class="row" style="margin-top:8px">
+  <div><input class="p_name" placeholder="e.g. the strategy section of a pitch"></div>
+  <div><input class="p_recv" placeholder="who receives it"></div></div>`; }
+function recvRow(){ return `<div class="row" style="margin-top:8px">
+  <div><input class="r_name" placeholder="e.g. the client brief"></div>
+  <div><input class="r_src" placeholder="who it comes from"></div>
+  <div><select class="r_fmt">
+    <option value="unstructured">a document or deck</option>
+    <option value="semi">a report with data behind it</option>
+    <option value="structured">a spreadsheet or system export</option>
+  </select></div></div>`; }
+
+function refreshWorst(){
+  const names = [...document.querySelectorAll(".p_name, .r_name")]
+    .map(i=>i.value.trim()).filter(Boolean);
+  $("#worst").innerHTML = names.map(n=>`<option>${n}</option>`).join("")
+    || '<option value="">(fill something in above first)</option>';
+}
+
+function initScreener(){
+  $("#prod").innerHTML = prodRow() + prodRow();
+  $("#recv").innerHTML = recvRow();
+  $("#addprod").onclick = () => $("#prod").insertAdjacentHTML("beforeend", prodRow());
+  $("#addrecv").onclick = () => $("#recv").insertAdjacentHTML("beforeend", recvRow());
+  $("#screener").addEventListener("input", refreshWorst);
+  refreshWorst();
+}
+
+$("#toInterview").onclick = async () => {
+  const produces = [...document.querySelectorAll("#prod .row")].map(r=>({
+    name: r.querySelector(".p_name").value.trim(),
+    receiver: r.querySelector(".p_recv").value.trim()})).filter(x=>x.name);
+  const receives = [...document.querySelectorAll("#recv .row")].map(r=>({
+    name: r.querySelector(".r_name").value.trim(),
+    source: r.querySelector(".r_src").value.trim(),
+    format: r.querySelector(".r_fmt").value})).filter(x=>x.name);
+
+  $("#toInterview").disabled = true;
+  await fetch(`/api/session/${SESSION}/screener`, {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({subject_name: $("#name").value.trim(), produces, receives,
+                          systems: $("#sys").value.trim() || null,
+                          most_problematic: $("#worst").value || null})});
+  $("#screener").style.display = "none";
+  $("#panes").style.display = "grid";
+  await send("");
+};
+
+function bubble(role, text){
+  const el = document.createElement("div");
+  el.className = "msg " + (role==="assistant" ? "q":"a");
+  el.innerHTML = `<div class="who">${role==="assistant"?"Question":"You"}</div>
+                  <div class="body">${text.replace(/</g,"&lt;").replace(/\n/g,"<br>")}</div>`;
+  $("#thread").appendChild(el);
+  $("#thread").scrollTop = $("#thread").scrollHeight;
+  return el;
+}
+
+function renderCaptured(){
+  if(!CAPTURED.length) return;
+  $("#captured").innerHTML = CAPTURED.slice().reverse()
+    .map(c=>`<div class="cap">${c}</div>`).join("");
+}
+
+// plain language only — the subject never sees the schema
+function describe(t){
+  const i = t.input || {};
+  switch(t.tool){
+    case "record_expectation": return `<b>A standard</b> on “${i.node}” — ${i.statement}`;
+    case "record_node":        return `<b>A step</b> — ${i.name}`;
+    case "record_edge":        return `<b>A dependency</b> — ${i.from_node} feeds ${i.to_node}`;
+    case "record_asset":       return `<b>Something that changes hands</b> — ${i.name} (${i.format})`;
+    case "record_framework":   return `<b>A method</b> — ${i.name}`;
+    case "record_ai_use":      return `<b>AI already in use</b> at ${i.node}`;
+    default: return null;
+  }
+}
+
+async function send(text){
+  if(text) bubble("user", text);
+  $("#send").disabled = true;
+  const t = document.createElement("div");
+  t.className = "thinking"; t.textContent = "…";
+  $("#thread").appendChild(t);
+
+  const r = await fetch(`/api/session/${SESSION}/message`, {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({text})});
+  const data = await r.json();
+  t.remove();
+  bubble("assistant", data.question || "(no question returned)");
+  (data.captured||[]).forEach(c => { const d = describe(c); if(d) CAPTURED.push(d); });
+  renderCaptured();
+  $("#send").disabled = false;
+  $("#answer").focus();
+}
+
+$("#send").onclick = () => {
+  const v = $("#answer").value.trim();
+  if(!v) return;
+  $("#answer").value = "";
+  send(v);
+};
+$("#answer").addEventListener("keydown", e => {
+  if((e.metaKey||e.ctrlKey) && e.key==="Enter") $("#send").click();
+});
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Secrets. .env carries the database URL, the Anthropic key and the console password —
+# on Render these live in the service's Environment tab instead. .env.example is the
+# committed copy and holds no values.
+.env
+.env.*
+!.env.example
+
+# Virtualenv. 73MB of platform-specific binaries, and the interpreter path inside it is
+# absolute, so a committed one is not portable anyway.
+.venv/
+venv/
+
+__pycache__/
+*.py[cod]
+
+.DS_Store
+.idea/
+.vscode/

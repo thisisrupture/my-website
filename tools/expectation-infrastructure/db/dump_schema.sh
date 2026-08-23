@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Regenerate db/schema.sql from a live database.
+#
+# Supabase's Postgres is not reachable from every environment (the Cowork container and
+# the desktop VM both have egress blocked to it), so this runs against whichever
+# database DATABASE_URL points at — normally the local replica, which the migrations
+# are applied to first. pg_dump does the work; the catalogue queries that built the
+# first version of this file are no longer needed.
+set -euo pipefail
+
+OUT="${1:-schema.sql}"
+DB="${DATABASE_URL:?set DATABASE_URL to the database to dump}"
+
+{
+  cat <<'HDR'
+-- ei schema — the whole contract in one file: tables, constraints, the ei.record_*
+-- write path, the invariant triggers, the views and the seed rows.
+--
+-- Regenerate with ./dump_schema.sh after applying a migration.
+--
+-- Load it into a throwaway local Postgres to run the app without touching Supabase:
+--     initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
+--     createdb eitest && psql -d eitest -f db/schema.sql
+--     DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
+HDR
+  echo
+  # pg_dump emits functions before the tables they read, and a SQL-language function
+  # body is validated at creation time, so ei.archetype_id fails on "relation
+  # ei.archetype does not exist" unless validation is deferred.
+  echo "set check_function_bodies = false;"
+  echo
+  pg_dump "$DB" --schema=ei --schema-only --no-owner --no-privileges \
+    | grep -v '^SET \|^SELECT pg_catalog.set_config' \
+    | cat -s
+  echo
+  echo "-- ── seed rows ────────────────────────────────────────────────────────────────"
+  echo
+  pg_dump "$DB" --schema=ei --data-only --no-owner --no-privileges \
+          --table='ei.context_spec' --table='ei.skeleton_spec' \
+          --table='ei.archetype' --table='ei.asset_library' --table='ei.house_domain' \
+    | grep -v '^SET \|^SELECT pg_catalog.set_config' | cat -s
+} > "$OUT"
+
+echo "wrote $OUT ($(wc -l < "$OUT") lines)"

@@ -1,0 +1,9 @@
+# Floors rather than exact pins, so pip resolves versions with wheels for whatever
+# Python you are on. Pin these properly once the app is running and you know what
+# combination works.
+fastapi>=0.115
+uvicorn[standard]>=0.34
+psycopg[binary,pool]>=3.2
+anthropic>=0.42
+pydantic>=2.9
+python-dotenv>=1.0

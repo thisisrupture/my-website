@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A short conversation about your work</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .panes{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:20px;align-items:start}
+  @media(max-width:960px){.panes{grid-template-columns:1fr}}
+  #thread{display:flex;flex-direction:column;gap:16px;max-height:60vh;overflow-y:auto;padding-right:6px}
+  .msg{max-width:82%}
+  .msg.q{align-self:flex-start}
+  .msg.a{align-self:flex-end;text-align:right}
+  .msg .who{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);margin-bottom:4px}
+  .msg.q .body{background:var(--plane);border:1px solid var(--border);border-radius:12px;
+    border-top-left-radius:4px;padding:12px 14px;font-size:15px}
+  .msg.a .body{background:var(--ink-1);color:var(--surface-1);border-radius:12px;
+    border-bottom-right-radius:4px;padding:11px 14px}
+  .composer{margin-top:18px;border-top:1px solid var(--hair);padding-top:16px}
+  .cap{border-top:1px solid var(--hair);padding:10px 0;font-size:13px;color:var(--ink-2)}
+  .cap:first-child{border-top:0}
+  .cap b{color:var(--ink-1);font-weight:600}
+  .thinking{color:var(--ink-3);font-style:italic;font-size:13px}
+  .wrap{max-width:1080px}
+  .propose{border-top:1px solid var(--hair);padding:10px 0;display:flex;gap:10px;align-items:center}
+  .propose:first-child{border-top:0}
+  .propose input[type=checkbox]{width:auto;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1 id="hello">…</h1>
+    <p class="sub">A short conversation about work you actually do. There are no right
+      answers, nothing to prepare, and nothing here is an assessment of you.</p>
+    <p class="prov" id="scopeline"></p>
+  </div>
+  <button class="ghost" id="tt">Dark mode</button>
+</header>
+
+<div class="card" id="dead" style="margin-top:22px;display:none">
+  <h2>This link is no longer active</h2>
+  <p class="muted">Ask whoever sent it to you for a new one.</p>
+</div>
+
+<!-- screener: confirm and correct, not construct -->
+<div class="card" id="screener" style="margin-top:22px;max-width:780px;display:none">
+  <h2>Two minutes first</h2>
+  <p class="muted" style="margin:-6px 0 18px">
+    Just the shape of your week. Correct anything that's wrong — it usually is.
+  </p>
+
+  <div id="proposed" style="display:none">
+    <label>We think you're involved in these. Tick the ones you actually touch.</label>
+    <div id="props"></div>
+  </div>
+
+  <div style="margin-top:22px">
+    <label>What do you produce that somebody else receives?</label>
+    <div id="prod"></div>
+    <button class="ghost" id="addprod" style="margin-top:8px">Add another</button>
+  </div>
+
+  <div style="margin-top:22px">
+    <label>What do you receive in order to do that work?</label>
+    <div id="recv"></div>
+    <button class="ghost" id="addrecv" style="margin-top:8px">Add another</button>
+  </div>
+
+  <div style="margin-top:22px">
+    <label>Which of these goes wrong most often, or causes the most friction?</label>
+    <select id="worst"></select>
+  </div>
+
+  <div style="margin-top:20px"><button id="toInterview">Start the conversation</button></div>
+</div>
+
+<div class="panes" id="panes" style="display:none">
+  <div class="card">
+    <h2 id="scope">Conversation</h2>
+    <div id="thread"></div>
+    <div class="composer">
+      <div class="row">
+        <div><textarea id="answer" placeholder="Short and messy is fine"></textarea></div>
+        <button id="send">Send</button>
+      </div>
+      <p class="muted" style="margin-top:8px">Cmd/Ctrl + Enter to send.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>What we've noted</h2>
+    <div id="captured"><p class="muted">Nothing yet — it fills as we talk.</p></div>
+  </div>
+</div>
+
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const TOKEN = location.pathname.split("/").pop();
+let INV=null, SESSION=null, CAPTURED=[];
+
+$("#tt").onclick = () => {
+  const d = document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";
+  document.documentElement.setAttribute("data-theme", d);
+  $("#tt").textContent = d==="dark"?"Light mode":"Dark mode";
+};
+
+function prodRow(v=""){ return `<div class="row" style="margin-top:8px">
+  <div><input class="p_name" value="${v}" placeholder="e.g. the strategy section of a pitch"></div>
+  <div><input class="p_recv" placeholder="who receives it"></div></div>`; }
+function recvRow(){ return `<div class="row" style="margin-top:8px">
+  <div><input class="r_name" placeholder="e.g. the client brief"></div>
+  <div><input class="r_src" placeholder="who it comes from"></div>
+  <div><select class="r_fmt">
+    <option value="unstructured">a document or deck</option>
+    <option value="semi">a report with data behind it</option>
+    <option value="structured">a spreadsheet or system export</option>
+  </select></div></div>`; }
+
+function refreshWorst(){
+  const names = [...document.querySelectorAll(".p_name, .r_name")].map(i=>i.value.trim())
+    .concat([...document.querySelectorAll(".sk:checked")].map(c=>c.dataset.name))
+    .filter(Boolean);
+  $("#worst").innerHTML = [...new Set(names)].map(n=>`<option>${n}</option>`).join("")
+    || '<option value="">(fill something in above first)</option>';
+}
+
+async function boot(){
+  const r = await fetch(`/api/invite/${TOKEN}`);
+  if(!r.ok){ $("#dead").style.display="block"; $("#hello").textContent="Hello"; return; }
+  INV = await r.json();
+  $("#hello").textContent = INV.person ? `Hello ${INV.person.split(" ")[0]}` : "Hello";
+  $("#scopeline").textContent =
+    `${INV.org_name}${INV.department ? " · " + INV.department : ""}`
+    + (INV.scope_note ? ` — ${INV.scope_note}` : "")
+    + " · about fifteen minutes";
+
+  if((INV.skeleton||[]).length){
+    $("#proposed").style.display = "block";
+    $("#props").innerHTML = INV.skeleton.map(s=>
+      `<div class="propose"><input type="checkbox" class="sk" data-name="${s.name}"
+        id="sk_${s.key}"><label for="sk_${s.key}" style="margin:0">${s.name}</label></div>`).join("");
+  }
+  $("#prod").innerHTML = prodRow() + prodRow();
+  $("#recv").innerHTML = recvRow();
+  $("#addprod").onclick = () => $("#prod").insertAdjacentHTML("beforeend", prodRow());
+  $("#addrecv").onclick = () => $("#recv").insertAdjacentHTML("beforeend", recvRow());
+  $("#screener").addEventListener("input", refreshWorst);
+  $("#screener").addEventListener("change", refreshWorst);
+  $("#screener").style.display = "block";
+  refreshWorst();
+}
+
+$("#toInterview").onclick = async () => {
+  $("#toInterview").disabled = true;
+  const s = await (await fetch(`/api/invite/${TOKEN}/session`, {method:"POST"})).json();
+  SESSION = s.session_id;
+
+  const produces = [...document.querySelectorAll("#prod .row")].map(r=>({
+    name: r.querySelector(".p_name").value.trim(),
+    receiver: r.querySelector(".p_recv").value.trim()})).filter(x=>x.name);
+  [...document.querySelectorAll(".sk:checked")].forEach(c =>
+    produces.push({name: c.dataset.name, receiver: ""}));
+  const receives = [...document.querySelectorAll("#recv .row")].map(r=>({
+    name: r.querySelector(".r_name").value.trim(),
+    source: r.querySelector(".r_src").value.trim(),
+    format: r.querySelector(".r_fmt").value})).filter(x=>x.name);
+
+  await fetch(`/api/session/${SESSION}/screener`, {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({subject_name: INV.person || "the subject", produces, receives,
+                          systems: null, most_problematic: $("#worst").value || null})});
+  $("#screener").style.display = "none";
+  $("#panes").style.display = "grid";
+  $("#scope").textContent = INV.mode === "skeleton" ? "Mapping the workflow" : "Conversation";
+  await send("");
+};
+
+function bubble(role, text){
+  const el = document.createElement("div");
+  el.className = "msg " + (role==="assistant" ? "q":"a");
+  el.innerHTML = `<div class="who">${role==="assistant"?"Question":"You"}</div>
+    <div class="body">${text.replace(/</g,"&lt;").replace(/\n/g,"<br>")}</div>`;
+  $("#thread").appendChild(el);
+  $("#thread").scrollTop = $("#thread").scrollHeight;
+}
+
+// plain language only — the subject never sees the schema
+function describe(t){
+  const i = t.input || {};
+  switch(t.tool){
+    case "record_expectation": return `<b>A standard</b> for “${i.node}” — ${i.statement}`;
+    case "record_node":        return `<b>A step</b> — ${i.name}`;
+    case "record_edge":        return `<b>Something depends on something</b> — ${i.from_node} feeds ${i.to_node}`;
+    case "record_asset":       return `<b>Something that changes hands</b> — ${i.name}`;
+    case "record_framework":   return `<b>A method</b> — ${i.name}`;
+    case "record_ai_use":      return `<b>AI already in use</b> at ${i.node}`;
+    default: return null;
+  }
+}
+
+async function send(text){
+  if(text) bubble("user", text);
+  $("#send").disabled = true;
+  const t = document.createElement("div");
+  t.className = "thinking"; t.textContent = "…";
+  $("#thread").appendChild(t);
+  const r = await fetch(`/api/session/${SESSION}/message`, {method:"POST",
+    headers:{"Content-Type":"application/json"}, body: JSON.stringify({text})});
+  const data = await r.json();
+  t.remove();
+  bubble("assistant", data.question || "(nothing came back — try again)");
+  if(data.error) console.error("interview error:", data.error);
+  (data.captured||[]).forEach(c => { const d = describe(c); if(d) CAPTURED.push(d); });
+  if(CAPTURED.length) $("#captured").innerHTML =
+    CAPTURED.slice().reverse().map(c=>`<div class="cap">${c}</div>`).join("");
+  $("#send").disabled = false;
+  $("#answer").focus();
+}
+
+$("#send").onclick = () => {
+  const v = $("#answer").value.trim(); if(!v) return;
+  $("#answer").value = ""; send(v);
+};
+$("#answer").addEventListener("keydown", e => {
+  if((e.metaKey||e.ctrlKey) && e.key==="Enter") $("#send").click();
+});
+
+boot();
+</script>
+</body>
+</html>

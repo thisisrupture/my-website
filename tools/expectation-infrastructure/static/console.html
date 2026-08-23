@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console — Expectation Infrastructure</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .cols{display:grid;grid-template-columns:270px minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  .clientrow{border-top:1px solid var(--hair);padding:11px 0;cursor:pointer}
+  .clientrow:first-child{border-top:0}
+  .clientrow:hover .nm{color:var(--e-info)}
+  .clientrow.sel .nm{font-weight:650}
+  .nm{color:var(--ink-1)}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair);margin-bottom:18px;flex-wrap:wrap}
+  .tab{padding:8px 12px;font-size:13px;color:var(--ink-3);cursor:pointer;border-bottom:2px solid transparent}
+  .tab.on{color:var(--ink-1);border-bottom-color:var(--ink-1)}
+  .item{border-top:1px solid var(--hair);padding:12px 0}
+  .item:first-child{border-top:0}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;
+    border:1px solid var(--border);color:var(--ink-2)}
+  .link{font-family:ui-monospace,monospace;font-size:12px;color:var(--ink-2);
+    background:var(--plane);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
+  .chipkey{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;
+    border-radius:5px;border:1px solid var(--rule);font-size:10px;font-weight:700;color:var(--ink-3);margin-right:2px}
+  .chipkey.on{background:var(--ink-2);color:var(--surface-1);border-color:var(--ink-2)}
+  .why{color:var(--ink-3);font-size:12px;margin-top:3px}
+  .gnum{font-family:ui-monospace,monospace;font-size:11px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>Console</h1>
+    <p class="sub">Your side. Clients, setup, skeleton, interview links and progress.</p>
+    <p class="prov">Employees only ever see their own link — never this, never each other.</p>
+  </div>
+  <div style="display:flex;gap:10px">
+    <a href="/map"><button class="ghost">Open map</button></a>
+    <button class="ghost" id="tt">Dark mode</button>
+  </div>
+</header>
+
+<div class="cols">
+  <div class="card">
+    <h2>Clients</h2>
+    <div id="clients"></div>
+    <div style="margin-top:14px"><button class="ghost" id="newco">New client…</button></div>
+    <div id="newform" style="display:none;margin-top:14px;border-top:1px solid var(--hair);padding-top:14px">
+      <div><label>Name</label><input id="co_name"></div>
+      <div style="margin-top:10px"><label>Email domains, comma separated</label>
+        <input id="co_domains" placeholder="northwindfreight.co.uk, northwind.com">
+        <span class="why">How people, mail and documents are matched to this client.
+          Without one, everyone with an email address reads as external.</span></div>
+      <div style="margin-top:10px"><label>Sector</label><input id="co_sector"></div>
+      <div style="margin-top:10px"><label>Ambition</label><textarea id="co_ambition"
+        placeholder="What are they trying to become? Everything below inherits it."></textarea></div>
+      <div style="margin-top:10px"><label>Departments, comma separated</label>
+        <input id="co_depts" placeholder="Strategy, Market Intelligence, Comms"></div>
+      <div style="margin-top:12px"><button id="co_create">Create</button></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="stats" id="stats"></div>
+    <div class="card" style="margin-top:20px">
+      <div class="tabs" id="tabs"></div>
+      <div id="body"></div>
+    </div>
+  </div>
+</div>
+
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const TABS = ["Setup","Readiness","Skeleton","People","Interviews","Open questions","Sessions"];
+let CLIENTS=[], SEL=null, DATA=null, TAB="Setup";
+
+$("#tt").onclick = () => {
+  const d = document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";
+  document.documentElement.setAttribute("data-theme", d);
+  $("#tt").textContent = d==="dark"?"Light mode":"Dark mode";
+};
+$("#newco").onclick = () => {
+  const f=$("#newform"); f.style.display = f.style.display==="none" ? "block":"none";
+};
+$("#co_create").onclick = async () => {
+  const name = $("#co_name").value.trim(); if(!name) return $("#co_name").focus();
+  const domains = $("#co_domains").value.split(",").map(s=>s.trim()).filter(Boolean);
+  if(!domains.length) return $("#co_domains").focus();
+  const r = await fetch("/api/orgs", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({name, domains, sector:$("#co_sector").value.trim()||null,
+      ambition:$("#co_ambition").value.trim()||null,
+      departments:$("#co_depts").value.split(",").map(s=>s.trim()).filter(Boolean)})});
+  if(!r.ok) return alert((await r.json()).detail || "Could not create");
+  const {org_id} = await r.json();
+  $("#newform").style.display="none";
+  await loadClients(); await select(org_id); TAB="Setup"; render();
+};
+
+async function loadClients(){
+  CLIENTS = await (await fetch("/api/console/clients")).json();
+  $("#clients").innerHTML = CLIENTS.map(c=>`
+    <div class="clientrow ${SEL===c.id?"sel":""}" data-id="${c.id}">
+      <div class="nm">${esc(c.name)}</div>
+      <div class="muted">${c.nodes} nodes · ${c.expectations} expectations
+        ${c.setup_missing ? ` · <span style="color:var(--serious)">setup ${c.setup_missing} short</span>`:""}</div>
+    </div>`).join("") || '<p class="muted">No clients yet.</p>';
+  document.querySelectorAll(".clientrow").forEach(el =>
+    el.onclick = async () => { await select(el.dataset.id); render(); });
+}
+
+async function select(id){
+  SEL = id;
+  DATA = await (await fetch("/api/console/client/"+id)).json();
+  await loadClients();
+  const d = (DATA.depth||[]);
+  const tot = d.reduce((a,r)=>a+Number(r.known_nodes||0),0);
+  $("#stats").innerHTML = [
+    ["Known nodes", tot],
+    ["Expectations", d.reduce((a,r)=>a+Number(r.expectations||0),0)],
+    ["Fully specified", d.reduce((a,r)=>a+Number(r.nodes_fully_specified||0),0)],
+    ["Contested", d.reduce((a,r)=>a+Number(r.contested||0),0)],
+    ["Open questions", (DATA.gaps||[]).length],
+    ["Sessions", (DATA.discovery||[]).length],
+  ].map(([k,v])=>`<div class="stat"><span class="v">${v}</span><span class="k">${k}</span></div>`).join("");
+}
+
+function render(){
+  if(!DATA) return $("#body").innerHTML = '<p class="muted">Pick a client.</p>';
+  $("#tabs").innerHTML = TABS.map(t=>`<div class="tab ${t===TAB?"on":""}" data-t="${t}">${t}</div>`).join("");
+  document.querySelectorAll(".tab").forEach(el => el.onclick = () => { TAB=el.dataset.t; render(); });
+  $("#body").innerHTML = ({Setup:setup, Readiness:readiness, Skeleton:skeleton, People:()=>people()+departmentsBlock(),
+    Interviews:invites, "Open questions":gaps, Sessions:sessions})[TAB]();
+  wire();
+}
+
+const STAGE_ROLE = {
+  1:"What are they trying to become?",
+  2:"What do they believe about themselves, and what does the market take for granted?",
+  3:"Where do they think their advantage lies?",
+  4:"How are they set up to deliver it — and what has to be true for work to move?",
+  5:"What AI is already deployed, and what is it expected to do?",
+};
+
+function stageBar(){
+  return `<div style="margin:-6px 0 22px">
+    <div class="muted" style="margin-bottom:10px">Focused Acceleration Model — stages 1 to 3
+      are inputs. Map before they are settled and you get precision without relevance.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+    ${(DATA.stages||[]).filter(s=>s.stage).map(s=>{
+      const done = s.required_missing === 0;
+      return `<div style="flex:1 1 190px;border:1px solid var(--border);border-radius:10px;
+        padding:10px 12px;background:var(--plane)">
+        <div style="display:flex;gap:7px;align-items:center">
+          <span class="dot" style="background:${done?"var(--good)":"var(--serious)"}"></span>
+          <span class="muted">0${s.stage}</span></div>
+        <div class="s" style="margin-top:3px">${esc(s.stage_name)}</div>
+        <div class="muted" style="margin-top:3px">${s.captured} of ${s.items}
+          ${done?"":` · ${s.required_missing} missing`}
+          ${Number(s.divergent_items)>0?` · <span style="color:var(--critical)">${s.divergent_items} contested</span>`:""}</div>
+      </div>`;
+    }).join("")}</div></div>`;
+}
+
+function setup(){
+  // Two axes, not one: the FAM stage, and the section of the audit conversation. A
+  // stage can hold more than one section — "Your area" and "Your team" are asked while
+  // stages 2 and 3 are being covered. Breaking only on stage number hid them.
+  let lastStage = null, lastSection = null;
+  return stageBar() + DATA.context.map(c=>{
+    const v = DATA.context_values[c.key] || "";
+    const section = c.section || c.stage_name;
+    let head = "";
+    if(c.stage !== lastStage){
+      head += `<div class="lbl" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;
+           color:var(--ink-3);margin:${lastStage===null?"0":"22px"} 0 4px">
+           0${c.stage} · ${esc(c.stage_name)}</div>
+         <div class="muted" style="margin-bottom:8px">${esc(STAGE_ROLE[c.stage]||"")}</div>`;
+    }
+    if(section !== lastSection && section !== c.stage_name){
+      head += `<div class="lbl" style="font-size:11px;color:var(--ink-3);
+           margin:${head?"0":"18px"} 0 6px">${esc(section)}</div>`;
+    }
+    lastStage = c.stage; lastSection = section;
+    return head + `<div class="item">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <span class="dot" style="margin-top:7px;background:${c.captured?"var(--good)":(c.required?"var(--serious)":"var(--ink-3)")}"></span>
+        <div style="flex:1">
+          <div>${esc(c.label)}${c.required?"":' <span class="muted">(optional)</span>'}
+            ${Number(c.beliefs)>0?`<span class="pill" style="margin-left:6px">${c.beliefs} belief${c.beliefs==1?"":"s"}</span>`:""}
+            ${Number(c.distinct_beliefs)>1?`<span class="pill" style="margin-left:4px;color:var(--critical)">they disagree</span>`:""}
+            ${c.synthesised?'<span class="pill" style="margin-left:4px">synthesised</span>':""}</div>
+          <div class="why">${esc(c.why)}</div>
+          ${(DATA.context_beliefs||[]).filter(b=>b.key===c.key).map(b=>
+            `<div class="why" style="margin-top:6px"><b style="color:var(--ink-2)">${esc(b.held_by||"?")}</b>${b.job_title?` (${esc(b.job_title)})`:""} — ${esc(b.value)}</div>`).join("")}
+          <textarea class="ctx" data-key="${c.key}" style="margin-top:8px"
+            placeholder="The agreed view, once you have done the stage work">${esc(v)}</textarea>
+        </div>
+      </div></div>`;
+  }).join("") + `<div style="margin-top:14px"><button id="savectx">Save setup</button></div>
+    <div style="margin-top:28px;border-top:1px solid var(--hair);padding-top:16px">
+      <div class="lblrow" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;
+        color:var(--serious);font-weight:600;margin-bottom:10px">Danger zone</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="ghost" id="resetclient">Clear captured map</button>
+        <span class="muted">Wipes nodes, standards, edges, sessions and links.
+          Keeps the client, their setup, departments and people.</span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+        <button class="ghost" id="delclient" style="color:var(--critical)">Delete client entirely</button>
+        <span class="muted">Everything, unrecoverable. You will be asked to type the name.</span>
+      </div>
+    </div>`;
+}
+
+function readiness(){
+  const rows = DATA.readiness || [];
+  if(!rows.length) return `<p class="muted">No workflows in scope yet. Run a skeleton
+    interview with someone senior, or mark a top-level node as in scope on the Skeleton tab.</p>`;
+  const byFlow = {};
+  rows.forEach(r => (byFlow[r.workflow] ||= []).push(r));
+  return `<p class="muted" style="margin:-6px 0 16px">What has to be established before
+    depth interviews are worth running. Five of these compute from the structure as the
+    skeleton fills in; four have to be said out loud by someone senior.</p>`
+    + Object.entries(byFlow).map(([flow, items]) => {
+      const done = items.filter(i=>i.satisfied).length;
+      return `<div style="margin-bottom:26px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <div class="s" style="font-weight:600">${esc(flow)}
+            ${items[0].department?`<span class="pill">${esc(items[0].department)}</span>`:""}</div>
+          <div class="muted">${done} of ${items.length} ready</div>
+        </div>
+        ${items.map(i=>`<div class="item" style="display:flex;gap:10px;align-items:flex-start">
+          <span class="dot" style="margin-top:7px;background:${i.satisfied?"var(--good)":"var(--serious)"}"></span>
+          <div><div>${esc(i.label)}
+            <span class="pill">${i.derived?"computed":"must be asked"}</span></div>
+            <div class="why">${esc(i.why)}</div></div></div>`).join("")}
+      </div>`;
+    }).join("");
+}
+
+function skeleton(){
+  const rows = DATA.skeleton.map(n=>`<tr>
+    <td class="s">${esc(n.name)}<div class="muted">${esc(n.key)}${n.department?" · "+esc(n.department):""}</div></td>
+    <td>${n.owner?esc(n.owner):'<span style="color:var(--serious)">none</span>'}</td>
+    <td>${["output","process","fit","threshold"].map((k,i)=>
+      `<span class="chipkey ${n["has_"+k]?"on":""}">${"OPFT"[i]}</span>`).join("")}</td>
+    <td>${n.expectations}</td><td>${n.holders}</td>
+    <td>${n.contested>0?'<span style="color:var(--critical)">yes</span>':""}</td>
+    <td><label class="muted" style="display:flex;gap:6px;align-items:center">
+      <input type="checkbox" class="skel" data-key="${esc(n.key)}" style="width:auto;margin:0"
+        ${n.in_skeleton?"checked":""}> in scope</label></td>
+    <td style="text-align:right"><button class="ghost delnode" data-key="${esc(n.key)}"
+      data-name="${esc(n.name)}">Delete</button></td></tr>`).join("");
+  return `<p class="muted" style="margin:-6px 0 14px">The agreed shape. Depth is measured
+    against what is in scope, so this decides what the percentage actually means.</p>
+    <table><tr><th>Node</th><th>Owner</th><th>Kinds captured</th><th>Exps</th>
+    <th>Holders</th><th>Contested</th><th></th><th></th></tr>${rows}</table>`;
+}
+
+function people(){
+  return `<table><tr><th>Name</th><th>Kind</th><th>Role</th><th>Department</th>
+    <th>Standards held</th><th></th></tr>` + DATA.people.map(p=>`<tr>
+    <td class="s">${esc(p.name)}${p.is_external?' <span class="pill">external</span>':""}</td>
+    <td>${esc(p.actor_kind)}</td><td>${esc(p.job_title||"")}</td>
+    <td>${esc(p.department||"")}</td><td>${p.holds}</td>
+    <td style="text-align:right"><button class="ghost delperson" data-id="${p.id}"
+      data-name="${esc(p.name)}" data-holds="${p.holds}">Delete</button></td></tr>`).join("")
+    + `</table>`;
+}
+
+function departmentsBlock(){
+  return `<div style="margin-top:26px;border-top:1px solid var(--hair);padding-top:16px">
+    <div class="lbl" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;
+      color:var(--ink-3);margin-bottom:8px">Departments</div>
+    ${DATA.departments.map(d=>`<div class="item" style="display:flex;justify-content:space-between;
+      align-items:center;gap:12px"><div><span class="s">${esc(d.name)}</span>
+      <span class="muted"> · ${d.nodes} node${d.nodes==1?"":"s"}</span></div>
+      <button class="ghost deldept" data-id="${d.id}" data-name="${esc(d.name)}"
+        data-nodes="${d.nodes}">Delete</button></div>`).join("")
+      || '<p class="muted">None yet.</p>'}
+    <div class="row" style="margin-top:12px">
+      <div><input id="newdept" placeholder="Add a department"></div>
+      <button class="ghost" id="adddept">Add</button>
+    </div></div>`;
+}
+
+function invites(){
+  const depts = DATA.departments.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  const list = DATA.invites.map(i=>`<div class="item">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+      <div>
+        <div class="s">${esc(i.person||"unnamed")}
+          <span class="pill">${esc(i.mode)}</span>
+          ${i.department?`<span class="pill">${esc(i.department)}</span>`:""}
+          ${i.revoked?'<span class="pill" style="color:var(--critical)">revoked</span>':""}</div>
+        ${i.scope_note?`<div class="why">${esc(i.scope_note)}</div>`:""}
+        <div class="muted" style="margin-top:5px">
+          ${i.completed_at?"completed":(i.opened_at?"opened":"not opened yet")}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="link">${location.origin}/i/${esc(i.token)}</div>
+        <div style="margin-top:6px;display:flex;gap:6px;justify-content:flex-end">
+          <button class="ghost copy" data-t="${esc(i.token)}">Copy</button>
+          <button class="ghost revoke" data-t="${esc(i.token)}">Revoke</button>
+        </div>
+      </div></div></div>`).join("") || '<p class="muted">No links yet.</p>';
+
+  return `<div style="border-bottom:1px solid var(--hair);padding-bottom:18px;margin-bottom:6px">
+      <div class="row">
+        <div><label>Person</label><input id="inv_name" placeholder="Their name"></div>
+        <div><label>Role</label><input id="inv_title" placeholder="e.g. Brand Lead"></div>
+        <div><label>Department</label><select id="inv_dept">${depts}</select></div>
+        <div><label>Mode</label><select id="inv_mode">
+          <option value="skeleton">Skeleton — establish the shape</option>
+          <option value="depth" selected>Depth — capture the standards</option>
+        </select></div>
+      </div>
+      <div style="margin-top:10px"><label>What to point them at (optional)</label>
+        <input id="inv_scope" placeholder="e.g. the pitch process, end to end"></div>
+      <div style="margin-top:12px"><button id="mkinv">Create link</button></div>
+      <p class="muted" style="margin-top:10px">Audit interviews first, with senior people —
+        they cover all five stages. Depth interviews after, pointed at the parts of the
+        skeleton each person touches.</p>
+
+      <div style="margin-top:18px;border-top:1px solid var(--hair);padding-top:16px">
+        <div class="lbl" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;
+          color:var(--ink-3);margin-bottom:8px">Or paste a transcript</div>
+        <p class="muted" style="margin:0 0 10px">You ran the interview yourself. Same tools,
+          same tables — it extracts rather than converses.</p>
+        <div class="row">
+          <div><input id="tr_name" placeholder="Who was interviewed"></div>
+          <div><input id="tr_title" placeholder="Their role"></div>
+          <div><select id="tr_mode">
+            <option value="skeleton">Audit — all five stages</option>
+            <option value="depth">Depth — standards</option></select></div>
+        </div>
+        <textarea id="tr_text" style="margin-top:10px;min-height:130px"
+          placeholder="Paste the transcript"></textarea>
+        <div style="margin-top:10px"><button id="tr_go">Extract</button>
+          <span class="muted" id="tr_status" style="margin-left:10px"></span></div>
+      </div>
+    </div>${list}`;
+}
+
+function gaps(){
+  return DATA.gaps.map((g,i)=>`<div class="item" style="display:flex;gap:10px">
+    <div class="gnum">${String(i+1).padStart(2,"0")}</div>
+    <div><div>${esc(g.question)}</div>
+    <div class="why"><code>${esc(g.rule)}</code> · ${esc(g.key)} — ${esc(g.why)}</div></div></div>`
+  ).join("") || '<p class="muted">Nothing captured yet, so nothing to ask.</p>';
+}
+
+function sessions(){
+  return `<table><tr><th>Date</th><th>Subject</th><th>Qs</th><th>New nodes</th>
+    <th>New expectations</th><th>Non-archetype</th><th>Calibration</th><th></th></tr>`
+    + DATA.discovery.map(s=>`<tr><td class="s">${esc(s.conducted_at)}</td>
+      <td>${esc(s.subject||"")}</td><td>${s.question_count??""}</td><td>${s.new_nodes}</td>
+      <td>${s.new_expectations}</td>
+      <td>${s.non_archetype_expectations==0?'<span style="color:var(--serious)">0 — failed session</span>':s.non_archetype_expectations}</td>
+      <td>${esc(s.calibration_result)}</td>
+      <td style="text-align:right"><button class="ghost delsession"
+        data-id="${s.session_id}">Delete</button></td></tr>`).join("")
+    + `</table><p class="muted" style="margin-top:10px">New nodes falling to zero across
+       consecutive sessions is the only honest signal that discovery is done.</p>`;
+}
+
+function wire(){
+  const save = document.getElementById("savectx");
+  if(save) save.onclick = async () => {
+    for(const t of document.querySelectorAll(".ctx")){
+      const v = t.value.trim(); if(!v) continue;
+      await fetch(`/api/context?org_id=${SEL}&key=${t.dataset.key}`
+        + `&value=${encodeURIComponent(v)}&synthesis=true`, {method:"PUT"});
+    }
+    await select(SEL); render();
+  };
+  document.querySelectorAll(".skel").forEach(c => c.onchange = async () => {
+    await fetch(`/api/console/skeleton/${SEL}/toggle?node_key=${encodeURIComponent(c.dataset.key)}`,
+      {method:"POST"});
+    await select(SEL); render();
+  });
+  const mk = document.getElementById("mkinv");
+  if(mk) mk.onclick = async () => {
+    const name = $("#inv_name").value.trim(); if(!name) return $("#inv_name").focus();
+    await fetch("/api/console/invite", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({org_id:SEL, person_name:name,
+        job_title:$("#inv_title").value.trim()||null,
+        department_id:$("#inv_dept").value||null, mode:$("#inv_mode").value,
+        scope_note:$("#inv_scope").value.trim()||null})});
+    await select(SEL); render();
+  };
+  const trgo = document.getElementById("tr_go");
+  if(trgo) trgo.onclick = async () => {
+    const text = $("#tr_text").value.trim(), name = $("#tr_name").value.trim();
+    if(!name) return $("#tr_name").focus();
+    if(!text) return $("#tr_text").focus();
+    trgo.disabled = true; $("#tr_status").textContent = "Extracting — this takes a minute…";
+    const r = await fetch("/api/console/transcript", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({org_id:SEL, person_name:name,
+        job_title:$("#tr_title").value.trim()||null,
+        department_id:$("#inv_dept")?$("#inv_dept").value:null,
+        mode:$("#tr_mode").value, text})});
+    trgo.disabled = false;
+    if(!r.ok){ $("#tr_status").textContent = ""; return alert("Extraction failed\n\n"
+      + ((await r.json()).detail || "unknown error")); }
+    const d = await r.json();
+    alert(`Extracted ${d.captured} item(s).\n\n${d.summary}`);
+    await select(SEL); render();
+  };
+
+  document.querySelectorAll(".copy").forEach(b => b.onclick = () => {
+    navigator.clipboard.writeText(`${location.origin}/i/${b.dataset.t}`);
+    b.textContent = "Copied"; setTimeout(()=>b.textContent="Copy", 1200);
+  });
+  const reset = document.getElementById("resetclient");
+  if(reset) reset.onclick = async () => {
+    const i = await (await fetch(`/api/console/client/${SEL}/impact`)).json();
+    if(!confirm(`Clear the captured map for ${i.name}?\n\n`
+      + `${i.nodes} nodes, ${i.expectations} standards, ${i.edges} dependencies, `
+      + `${i.sessions} sessions.\n\nSetup, departments and people are kept.`)) return;
+    await fetch(`/api/console/client/${SEL}/reset`, {method:"POST"});
+    await select(SEL); render();
+  };
+
+  const del = document.getElementById("delclient");
+  if(del) del.onclick = async () => {
+    const i = await (await fetch(`/api/console/client/${SEL}/impact`)).json();
+    const typed = prompt(`Delete ${i.name} and everything in it?\n\n`
+      + `${i.nodes} nodes, ${i.expectations} standards, ${i.people} people, `
+      + `${i.departments} departments, ${i.sessions} sessions, ${i.context_items} setup items.\n\n`
+      + `This cannot be undone. Type the client name to confirm:`);
+    if(!typed) return;
+    const r = await fetch(`/api/console/client/${SEL}?confirm_name=${encodeURIComponent(typed)}`,
+      {method:"DELETE"});
+    if(!r.ok) return alert("Not deleted\n\n" + ((await r.json()).detail || "unknown error"));
+    SEL=null; DATA=null; await loadClients();
+    if(CLIENTS.length) await select(CLIENTS[0].id);
+    render();
+  };
+
+  document.querySelectorAll(".delperson").forEach(b => b.onclick = async () => {
+    const holds = Number(b.dataset.holds||0);
+    if(!confirm(`Delete ${b.dataset.name}?`)) return;
+    let r = await fetch(`/api/console/person/${b.dataset.id}`, {method:"DELETE"});
+    if(r.status === 409){
+      const msg = (await r.json()).detail;
+      alert("Can't delete yet\n\n" + msg);
+      if(!confirm("Delete them AND the standards they hold?")) return;
+      r = await fetch(`/api/console/person/${b.dataset.id}?force=true`, {method:"DELETE"});
+    }
+    if(!r.ok) return alert("Couldn't delete\n\n" + ((await r.json()).detail || "unknown error"));
+    await select(SEL); render();
+  });
+
+  document.querySelectorAll(".deldept").forEach(b => b.onclick = async () => {
+    const n = Number(b.dataset.nodes||0);
+    if(!confirm(`Delete ${b.dataset.name}?`
+      + (n ? `\n\n${n} node(s) will become unscoped rather than being deleted.` : ""))) return;
+    await fetch(`/api/console/department/${b.dataset.id}`, {method:"DELETE"});
+    await select(SEL); render();
+  });
+
+  const addd = document.getElementById("adddept");
+  if(addd) addd.onclick = async () => {
+    const n = $("#newdept").value.trim(); if(!n) return;
+    await fetch(`/api/departments?org_id=${SEL}&name=${encodeURIComponent(n)}`, {method:"POST"});
+    await select(SEL); render();
+  };
+
+  document.querySelectorAll(".delnode").forEach(b => b.onclick = async () => {
+    if(!confirm(`Delete "${b.dataset.name}" and every standard on it?`)) return;
+    const rr = await fetch(`/api/console/node/${SEL}/${encodeURIComponent(b.dataset.key)}`,
+      {method:"DELETE"});
+    if(!rr.ok) return alert("Couldn't delete\n\n" + ((await rr.json()).detail || "unknown error"));
+    await select(SEL); render();
+  });
+
+  document.querySelectorAll(".delsession").forEach(b => b.onclick = async () => {
+    const keep = confirm("Delete this session.\n\nOK = keep what it captured.\n"
+      + "Cancel = also delete the standards it recorded.");
+    await fetch(`/api/console/session/${b.dataset.id}?keep_captured=${keep}`, {method:"DELETE"});
+    await select(SEL); render();
+  });
+
+  document.querySelectorAll(".revoke").forEach(b => b.onclick = async () => {
+    await fetch(`/api/console/invite/${b.dataset.t}/revoke`, {method:"POST"});
+    await select(SEL); render();
+  });
+}
+
+(async () => {
+  await loadClients();
+  if(CLIENTS.length){ await select(CLIENTS[0].id); }
+  render();
+})();
+</script>
+</body>
+</html>
