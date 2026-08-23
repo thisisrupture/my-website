@@ -99,8 +99,11 @@ This is the moat, not the database. The system prompt encodes the protocol:
 - **Calibration probe.** Once per session the agent deliberately overstates something.
   Corrected → the session's confirmations are trustworthy. Waved through → only
   volunteered content survives.
-- **Gap-driven questioning.** Each turn injects the live output of `ei.v_gaps`, so the
-  structure decides what to ask next rather than the agent's intuition.
+- **Opens on a named gap.** A session started from a link is scoped to specific gaps,
+  frozen into `ei.invite_gap` when the link was made. The agent works those; a session
+  with no link falls back to the live queue, most load-bearing first. The subject never
+  hears any of it — the queue's wording is for the agent, and the question they get is a
+  rejection story.
 - **Quota.** A session producing zero expectations outside the archetype library is a
   failed session, not an efficient one.
 
@@ -115,11 +118,34 @@ than weak data.
 `held_by` may never be an AI actor. The writer checks it and a database trigger backs it
 up. AI performs, humans hold.
 
+### The console (`static/console.html`)
+
+Four sections. **Map** is the canvas below, embedded. **Gaps** is the queue grouped by
+node — a node's four unknowns are one conversation, not four — ranked by leverage with
+the components shown, each naming who would know. **Ask** turns a selection into either
+a scoped link or a question list for a call you run yourself. **Sources** is every row's
+evidence, with hand corrections visible as corrections.
+
+The client record — operating context, departments, people, sessions, deletion — sits
+behind a button rather than taking one of the four. It is configuration, not a window
+onto the graph.
+
 ### The map (`static/map.html`)
 
-Layered auto-layout, so it handles any node count rather than the hand-positioned row of
-the first prototype. Composition drawn as hairlines, dependencies as coloured arrows by
-type. Panels for the gap queue, depth by scope, and discovery.
+One canvas, three lenses. **Expectations** is the default: every node against the four
+kinds, holder shown, contested cells flagged, because the expectation set is the asset
+and this is the lens that shows thinness at a glance. **Structure** is the composition
+tree. **Dependencies** is the edge graph with cross-branch edges drawn heavy — an edge
+between two branches that share no parent below the top is the coordination cost nobody
+owns.
+
+Any workflow can be pulled out and read in dependency order, as an artefact a client can
+point at and argue with. That is a reading of the graph, not a competing structure, and
+scoped to one workflow the claim about order is local and defensible. There is no linear
+process view and there must not be: `01-the-model.md` §1 rejects process maps on
+principle.
+
+`?embed=1` strips the page's own header and stats, which is how the console embeds it.
 
 ---
 
@@ -127,7 +153,7 @@ type. Panels for the gap queue, depth by scope, and discovery.
 
 **Verified.** The schema loads clean into an empty Postgres and the app boots and serves
 against it. The write path's five invariants are tested directly and hold, and
-`tests/check.py` — 20 checks, seconds, no Anthropic calls — passes in full. The eight
+`tests/check.py` — 38 checks, seconds, no Anthropic calls — passes in full. The eight
 defects the first end-to-end run exposed are covered there; the story is in
 `docs/write-path-run-2026-08-23.md`.
 
@@ -137,9 +163,13 @@ skill establishes structure from real evidence, so a general structural audit ru
 application is the wrong instrument at the wrong time. The run is still worth reading for
 the defects it found, not for the instrument it exercised.
 
-**Not verified.** An interview has never been run end to end against a named gap, so
-`record_expectation` and the archetype quota have only been exercised by direct calls,
-not by the agent in conversation. Nothing has been deployed to Render yet.
+The four sections and the three lenses have been driven in a real browser against a
+local replica — every tab, both Ask routes, the workflow pull-out, light and dark — with
+no console or page errors.
+
+**Not verified.** An interview has never been run end to end against a named gap with a
+live model, so `record_expectation` and the archetype quota have only been exercised by
+direct calls, not by the agent in conversation. Nothing has been deployed to Render yet.
 
 **Most likely failures**, in order: the model id in `ANTHROPIC_MODEL` being wrong; the
 direct-connection Postgres URI being used instead of the session pooler; an unquoted

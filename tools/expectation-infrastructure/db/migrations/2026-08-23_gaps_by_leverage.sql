@@ -228,6 +228,8 @@ select
   r.org_id,
   r.key,
   r.node_id,
+  -- the node's own name, so a queue can be read without translating keys in your head
+  coalesce(l.name, r.key)          as node_name,
   r.rule,
   r.question,
   r.why,

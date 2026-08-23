@@ -56,7 +56,7 @@ select jsonb_build_object(
     where x.org_id = %(org)s),
   'gaps', (
     select jsonb_agg(jsonb_build_object('key', g.key, 'rule', g.rule,
-                                        'q', g.question, 'w', g.why,
+                                        'q', g.question, 'w', g.why, 'name', g.node_name,
                                         'lev', g.leverage, 'dep', g.dependents,
                                         'desc', g.descendants, 'con', g.contested,
                                         'unowned', g.decision_unowned,
@@ -80,7 +80,7 @@ def gaps(org_id: str, limit: int = 12) -> list[dict]:
     number typed against each rule. ei.v_gaps carries the components too, so the order
     can be checked rather than believed."""
     return fetch_all(
-        "select key, node_id, rule, question, why, leverage, dependents, descendants, "
+        "select key, node_id, node_name, rule, question, why, leverage, dependents, descendants, "
         "contested, decision_unowned, who_would_know, who_would_know_basis, "
         "who_would_know_id from ei.v_gaps "
         "where org_id = %s order by leverage desc, key, rule limit %s",

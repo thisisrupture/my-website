@@ -33,7 +33,7 @@ exercised end to end:
 initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
 createdb eitest && psql -d eitest -f db/schema.sql
 DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
-python3 tests/check.py          # 35 checks over the write path, seconds, no API calls
+python3 tests/check.py          # 38 checks over the write path, seconds, no API calls
 ```
 
 Regenerate `schema.sql` with `./dump_schema.sh` after applying a migration. Quote

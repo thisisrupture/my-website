@@ -3,30 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Console — Expectation Infrastructure</title>
+<title>Expectation Infrastructure — console</title>
 <link rel="stylesheet" href="/static/style.css">
 <style>
-  .cols{display:grid;grid-template-columns:270px minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
-  @media(max-width:900px){.cols{grid-template-columns:1fr}}
-  .clientrow{border-top:1px solid var(--hair);padding:11px 0;cursor:pointer}
-  .clientrow:first-child{border-top:0}
-  .clientrow:hover .nm{color:var(--e-info)}
-  .clientrow.sel .nm{font-weight:650}
-  .nm{color:var(--ink-1)}
-  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair);margin-bottom:18px;flex-wrap:wrap}
-  .tab{padding:8px 12px;font-size:13px;color:var(--ink-3);cursor:pointer;border-bottom:2px solid transparent}
-  .tab.on{color:var(--ink-1);border-bottom-color:var(--ink-1)}
-  .item{border-top:1px solid var(--hair);padding:12px 0}
-  .item:first-child{border-top:0}
-  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;
-    border:1px solid var(--border);color:var(--ink-2)}
-  .link{font-family:ui-monospace,monospace;font-size:12px;color:var(--ink-2);
-    background:var(--plane);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
-  .chipkey{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;
-    border-radius:5px;border:1px solid var(--rule);font-size:10px;font-weight:700;color:var(--ink-3);margin-right:2px}
-  .chipkey.on{background:var(--ink-2);color:var(--surface-1);border-color:var(--ink-2)}
+  .shell{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;margin-top:22px;
+    align-items:start}
+  @media(max-width:900px){.shell{grid-template-columns:1fr}}
+  .clientrow{padding:10px 12px;border-radius:9px;cursor:pointer;border:1px solid transparent}
+  .clientrow:hover{background:var(--plane)}
+  .clientrow.sel{background:var(--plane);border-color:var(--border)}
+  .clientrow .nm{color:var(--ink-1)}
+  .tabs{display:flex;gap:4px;border:1px solid var(--border);border-radius:9px;padding:3px;
+    background:var(--surface-1);width:fit-content;margin-bottom:18px}
+  .tab{padding:7px 16px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--ink-2)}
+  .tab.on{background:var(--ink-1);color:var(--surface-1)}
+  .item{border-top:1px solid var(--hair);padding:13px 0}
+  .item:first-child{border-top:0;padding-top:0}
   .why{color:var(--ink-3);font-size:12px;margin-top:3px}
-  .gnum{font-family:ui-monospace,monospace;font-size:11px;color:var(--ink-3)}
+  .pill{display:inline-block;font-size:11px;border:1px solid var(--border);border-radius:20px;
+    padding:1px 9px;color:var(--ink-3);margin-left:6px}
+  .link{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--ink-2);
+    word-break:break-all}
+  .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);
+    margin:18px 0 8px}
+  .gapgroup{border:1px solid var(--border);border-radius:11px;padding:14px 16px;margin-bottom:12px;
+    background:var(--surface-1)}
+  .lev{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink-3);margin-top:6px}
+  .lev b{color:var(--ink-1);font-weight:600}
+  .score{font-size:22px;font-weight:600;letter-spacing:-.02em;color:var(--ink-1);
+    line-height:1;flex:none;text-align:right}
+  .score span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;
+    color:var(--ink-3);font-weight:600}
+  .q{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--hair)}
+  .q input{width:auto;margin:3px 0 0}
+  .nobody{color:var(--serious)}
+  iframe{width:100%;height:78vh;border:1px solid var(--border);border-radius:11px;
+    background:var(--surface-1)}
+  pre.qlist{white-space:pre-wrap;background:var(--plane);border:1px solid var(--border);
+    border-radius:9px;padding:14px 16px;font-size:13px;line-height:1.6;color:var(--ink-1);
+    font-family:inherit}
+  .corr{color:var(--e-auth);font-weight:600}
 </style>
 </head>
 <body>
@@ -34,242 +50,216 @@
 
 <header>
   <div>
-    <h1>Console</h1>
-    <p class="sub">Your side. Clients, setup, coverage, interview links and progress.</p>
-    <p class="prov">Employees only ever see their own link — never this, never each other.</p>
+    <h1>Expectation Infrastructure</h1>
+    <p class="sub">The window onto what the skill built, and the means of closing what it could not reach.</p>
   </div>
   <div style="display:flex;gap:10px">
-    <a href="/map"><button class="ghost">Open map</button></a>
+    <button class="ghost" id="record">Client record</button>
+    <button class="ghost" id="newclient">New client</button>
     <button class="ghost" id="tt">Dark mode</button>
   </div>
 </header>
 
-<div class="cols">
+<div class="card" id="newform" style="display:none;margin-top:18px">
+  <h2>Establish a client</h2>
+  <div class="row">
+    <div><label>Name</label><input id="n_name" placeholder="Company name"></div>
+    <div><label>Email domains</label><input id="n_domains" placeholder="acme.com, acme.co.uk"></div>
+    <div><label>Sector</label><input id="n_sector"></div>
+  </div>
+  <div style="margin-top:10px"><label>Ambition, if you know it</label><input id="n_amb"></div>
+  <div style="margin-top:10px"><label>Departments (comma separated)</label><input id="n_depts"></div>
+  <div style="margin-top:12px"><button id="n_go">Create</button>
+    <span class="muted" style="margin-left:10px">A client is resolved by email domain, not by
+      name. Without one, everybody recorded with an email reads as external.</span></div>
+</div>
+
+<div class="stats" id="stats" style="margin-top:20px;display:none"></div>
+
+<div class="shell">
   <div class="card">
     <h2>Clients</h2>
     <div id="clients"></div>
-    <div style="margin-top:14px"><button class="ghost" id="newco">New client…</button></div>
-    <div id="newform" style="display:none;margin-top:14px;border-top:1px solid var(--hair);padding-top:14px">
-      <div><label>Name</label><input id="co_name"></div>
-      <div style="margin-top:10px"><label>Email domains, comma separated</label>
-        <input id="co_domains" placeholder="northwindfreight.co.uk, northwind.com">
-        <span class="why">How people, mail and documents are matched to this client.
-          Without one, everyone with an email address reads as external.</span></div>
-      <div style="margin-top:10px"><label>Sector</label><input id="co_sector"></div>
-      <div style="margin-top:10px"><label>Ambition</label><textarea id="co_ambition"
-        placeholder="What are they trying to become? Everything below inherits it."></textarea></div>
-      <div style="margin-top:10px"><label>Departments, comma separated</label>
-        <input id="co_depts" placeholder="Strategy, Market Intelligence, Comms"></div>
-      <div style="margin-top:12px"><button id="co_create">Create</button></div>
-    </div>
   </div>
-
   <div>
-    <div class="stats" id="stats"></div>
-    <div class="card" style="margin-top:20px">
-      <div class="tabs" id="tabs"></div>
-      <div id="body"></div>
-    </div>
+    <div class="tabs" id="tabs"></div>
+    <div id="body"></div>
   </div>
 </div>
 
 </div>
 <script>
 const $ = s => document.querySelector(s);
-const esc = s => String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-const TABS = ["Setup","Coverage","People","Interviews","Open questions","Sessions"];
-let CLIENTS=[], SEL=null, DATA=null, TAB="Setup";
+const TABS = ["Map","Gaps","Ask","Sources"];
+let CLIENTS=[], SEL=null, DATA=null, TAB="Gaps", SOURCES=null, SHOWREC=false;
+// (node key, rule) pairs selected in Gaps and carried into Ask. A gap has no id of its
+// own — ei.v_gaps is computed — so this pair is its identity everywhere.
+let PICKED = new Set();
+const gid = g => `${g.key}|${g.rule}`;
+
+const esc = s => String(s==null?"":s).replace(/[&<>"]/g,
+  c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 $("#tt").onclick = () => {
   const d = document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";
   document.documentElement.setAttribute("data-theme", d);
   $("#tt").textContent = d==="dark"?"Light mode":"Dark mode";
 };
-$("#newco").onclick = () => {
-  const f=$("#newform"); f.style.display = f.style.display==="none" ? "block":"none";
+$("#newclient").onclick = () => {
+  const f = $("#newform"); f.style.display = f.style.display==="none" ? "block" : "none";
 };
-$("#co_create").onclick = async () => {
-  const name = $("#co_name").value.trim(); if(!name) return $("#co_name").focus();
-  const domains = $("#co_domains").value.split(",").map(s=>s.trim()).filter(Boolean);
-  if(!domains.length) return $("#co_domains").focus();
-  const r = await fetch("/api/orgs", {method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({name, domains, sector:$("#co_sector").value.trim()||null,
-      ambition:$("#co_ambition").value.trim()||null,
-      departments:$("#co_depts").value.split(",").map(s=>s.trim()).filter(Boolean)})});
-  if(!r.ok) return alert((await r.json()).detail || "Could not create");
+$("#record").onclick = () => { SHOWREC = !SHOWREC; render(); };
+
+$("#n_go").onclick = async () => {
+  const body = {
+    name: $("#n_name").value.trim(),
+    domains: $("#n_domains").value.split(",").map(s=>s.trim()).filter(Boolean),
+    sector: $("#n_sector").value.trim() || null,
+    ambition: $("#n_amb").value.trim() || null,
+    departments: $("#n_depts").value.split(",").map(s=>s.trim()).filter(Boolean),
+  };
+  const r = await fetch("/api/orgs", {method:"POST",
+    headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  if(!r.ok) return alert((await r.json()).detail || "could not create");
   const {org_id} = await r.json();
   $("#newform").style.display="none";
-  await loadClients(); await select(org_id); TAB="Setup"; render();
+  await loadClients(); await select(org_id); render();
 };
 
 async function loadClients(){
   CLIENTS = await (await fetch("/api/console/clients")).json();
   $("#clients").innerHTML = CLIENTS.map(c=>`
-    <div class="clientrow ${SEL===c.id?"sel":""}" data-id="${c.id}">
+    <div class="clientrow ${SEL===c.id?"sel":""}" data-id="${esc(c.id)}">
       <div class="nm">${esc(c.name)}</div>
       <div class="muted">${c.nodes} nodes · ${c.expectations} expectations
-        ${c.setup_missing ? ` · <span style="color:var(--serious)">setup ${c.setup_missing} short</span>`:""}</div>
+        ${c.open_questions ? ` · ${c.open_questions} open` : ""}</div>
     </div>`).join("") || '<p class="muted">No clients yet.</p>';
   document.querySelectorAll(".clientrow").forEach(el =>
     el.onclick = async () => { await select(el.dataset.id); render(); });
 }
 
 async function select(id){
-  SEL = id;
+  SEL = id; SOURCES = null;
   DATA = await (await fetch("/api/console/client/"+id)).json();
   await loadClients();
   const d = (DATA.depth||[]);
-  const tot = d.reduce((a,r)=>a+Number(r.known_nodes||0),0);
+  $("#stats").style.display = "flex";
   $("#stats").innerHTML = [
-    ["Known nodes", tot],
+    ["Known nodes", d.reduce((a,r)=>a+Number(r.known_nodes||0),0)],
     ["Expectations", d.reduce((a,r)=>a+Number(r.expectations||0),0)],
     ["Fully specified", d.reduce((a,r)=>a+Number(r.nodes_fully_specified||0),0)],
     ["Contested", d.reduce((a,r)=>a+Number(r.contested||0),0)],
     ["Open questions", (DATA.gaps||[]).length],
-    ["Sessions", (DATA.discovery||[]).length],
+    ["Links out", (DATA.invites||[]).length],
   ].map(([k,v])=>`<div class="stat"><span class="v">${v}</span><span class="k">${k}</span></div>`).join("");
 }
 
 function render(){
-  if(!DATA) return $("#body").innerHTML = '<p class="muted">Pick a client.</p>';
-  $("#tabs").innerHTML = TABS.map(t=>`<div class="tab ${t===TAB?"on":""}" data-t="${t}">${t}</div>`).join("");
-  document.querySelectorAll(".tab").forEach(el => el.onclick = () => { TAB=el.dataset.t; render(); });
-  $("#body").innerHTML = ({Setup:setup, Coverage:coverage, People:()=>people()+departmentsBlock(),
-    Interviews:invites, "Open questions":gaps, Sessions:sessions})[TAB]();
+  if(!DATA){ $("#tabs").innerHTML=""; $("#body").innerHTML =
+    '<p class="muted">Pick a client.</p>'; return; }
+  $("#tabs").innerHTML = TABS.map(t=>
+    `<div class="tab ${t===TAB?"on":""}" data-t="${t}">${t}</div>`).join("");
+  document.querySelectorAll(".tab").forEach(el =>
+    el.onclick = () => { TAB=el.dataset.t; render(); });
+  $("#body").innerHTML = (SHOWREC ? clientRecord() : "")
+    + ({Map:mapSection, Gaps:gapsSection, Ask:askSection, Sources:sourcesSection})[TAB]();
   wire();
 }
 
-const STAGE_ROLE = {
-  1:"What are they trying to become?",
-  2:"What do they believe about themselves, and what does the market take for granted?",
-  3:"Where do they think their advantage lies?",
-  4:"How are they set up to deliver it — and what has to be true for work to move?",
-  5:"What AI is already deployed, and what is it expected to do?",
-};
+// ── Map ───────────────────────────────────────────────────────────────────────
+// One canvas, three lenses, served whole from /map so the page a client gets shown and
+// the page you work in are the same page. Embedding beats a second copy of the layout.
 
-function stageBar(){
-  return `<div style="margin:-6px 0 22px">
-    <div class="muted" style="margin-bottom:10px">Focused Acceleration Model — stages 1 to 3
-      are inputs. Map before they are settled and you get precision without relevance.</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-    ${(DATA.stages||[]).filter(s=>s.stage).map(s=>{
-      const done = s.required_missing === 0;
-      return `<div style="flex:1 1 190px;border:1px solid var(--border);border-radius:10px;
-        padding:10px 12px;background:var(--plane)">
-        <div style="display:flex;gap:7px;align-items:center">
-          <span class="dot" style="background:${done?"var(--good)":"var(--serious)"}"></span>
-          <span class="muted">0${s.stage}</span></div>
-        <div class="s" style="margin-top:3px">${esc(s.stage_name)}</div>
-        <div class="muted" style="margin-top:3px">${s.captured} of ${s.items}
-          ${done?"":` · ${s.required_missing} missing`}
-          ${Number(s.divergent_items)>0?` · <span style="color:var(--critical)">${s.divergent_items} contested</span>`:""}</div>
-      </div>`;
-    }).join("")}</div></div>`;
+function mapSection(){
+  return `<div class="card">
+    <h2>Map — what we know</h2>
+    <p class="muted" style="margin:-6px 0 14px">Expectations is the default lens, because
+      the expectation set is the asset and it is the lens that shows thinness at a glance.
+      Structure is what fit inherits down and threshold allocates across. Dependencies is
+      where the coordination cost nobody owns shows up.
+      <a href="/map?org_id=${esc(SEL)}" target="_blank">Open on its own ↗</a></p>
+    <iframe src="/map?org_id=${esc(SEL)}&embed=1" title="Expectation map"></iframe>
+  </div>`;
 }
 
-function setup(){
-  // Two axes, not one: the FAM stage, and the section of the audit conversation. A
-  // stage can hold more than one section — "Your area" and "Your team" are asked while
-  // stages 2 and 3 are being covered. Breaking only on stage number hid them.
-  let lastStage = null, lastSection = null;
-  return stageBar() + DATA.context.map(c=>{
-    const v = DATA.context_values[c.key] || "";
-    const section = c.section || c.stage_name;
-    let head = "";
-    if(c.stage !== lastStage){
-      head += `<div class="lbl" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;
-           color:var(--ink-3);margin:${lastStage===null?"0":"22px"} 0 4px">
-           0${c.stage} · ${esc(c.stage_name)}</div>
-         <div class="muted" style="margin-bottom:8px">${esc(STAGE_ROLE[c.stage]||"")}</div>`;
-    }
-    if(section !== lastSection && section !== c.stage_name){
-      head += `<div class="lbl" style="font-size:11px;color:var(--ink-3);
-           margin:${head?"0":"18px"} 0 6px">${esc(section)}</div>`;
-    }
-    lastStage = c.stage; lastSection = section;
-    return head + `<div class="item">
-      <div style="display:flex;gap:10px;align-items:flex-start">
-        <span class="dot" style="margin-top:7px;background:${c.captured?"var(--good)":(c.required?"var(--serious)":"var(--ink-3)")}"></span>
-        <div style="flex:1">
-          <div>${esc(c.label)}${c.required?"":' <span class="muted">(optional)</span>'}
-            ${Number(c.beliefs)>0?`<span class="pill" style="margin-left:6px">${c.beliefs} belief${c.beliefs==1?"":"s"}</span>`:""}
-            ${Number(c.distinct_beliefs)>1?`<span class="pill" style="margin-left:4px;color:var(--critical)">they disagree</span>`:""}
-            ${c.synthesised?'<span class="pill" style="margin-left:4px">synthesised</span>':""}</div>
-          <div class="why">${esc(c.why)}</div>
-          ${(DATA.context_beliefs||[]).filter(b=>b.key===c.key).map(b=>
-            `<div class="why" style="margin-top:6px"><b style="color:var(--ink-2)">${esc(b.held_by||"?")}</b>${b.job_title?` (${esc(b.job_title)})`:""} — ${esc(b.value)}</div>`).join("")}
-          <textarea class="ctx" data-key="${c.key}" style="margin-top:8px"
-            placeholder="The agreed view, once you have done the stage work">${esc(v)}</textarea>
-        </div>
-      </div></div>`;
-  }).join("") + `<div style="margin-top:14px"><button id="savectx">Save setup</button></div>
-    <div style="margin-top:28px;border-top:1px solid var(--hair);padding-top:16px">
-      <div class="lblrow" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;
-        color:var(--serious);font-weight:600;margin-bottom:10px">Danger zone</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <button class="ghost" id="resetclient">Clear captured map</button>
-        <span class="muted">Wipes nodes, standards, edges, sessions and links.
-          Keeps the client, their setup, departments and people.</span>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-        <button class="ghost" id="delclient" style="color:var(--critical)">Delete client entirely</button>
-        <span class="muted">Everything, unrecoverable. You will be asked to type the name.</span>
-      </div>
-    </div>`;
-}
+// ── Gaps ──────────────────────────────────────────────────────────────────────
 
-function coverage(){
-  const rows = DATA.coverage.map(n=>`<tr>
-    <td class="s">${esc(n.name)}<div class="muted">${esc(n.key)}${n.department?" · "+esc(n.department):""}</div></td>
-    <td>${n.owner?esc(n.owner):'<span style="color:var(--serious)">none</span>'}</td>
-    <td>${["output","process","fit","threshold"].map((k,i)=>
-      `<span class="chipkey ${n["has_"+k]?"on":""}">${"OPFT"[i]}</span>`).join("")}</td>
-    <td>${n.expectations}</td><td>${n.holders}</td>
-    <td>${n.contested>0?'<span style="color:var(--critical)">yes</span>':""}</td>
-    <td style="text-align:right"><button class="ghost delnode" data-key="${esc(n.key)}"
-      data-name="${esc(n.name)}">Delete</button></td></tr>`).join("");
-  return `<p class="muted" style="margin:-6px 0 14px">Every node the skill has established,
-    against the four kinds. Thinness here is what the gap queue is ranking.</p>
-    <table><tr><th>Node</th><th>Owner</th><th>Kinds captured</th><th>Exps</th>
-    <th>Holders</th><th>Contested</th><th></th></tr>${rows}</table>`;
-}
+function gapsSection(){
+  const rows = DATA.gaps || [];
+  if(!rows.length) return `<div class="card"><h2>Gaps</h2>
+    <p class="muted">Nothing open. Either the map is thorough, or nothing has been
+    captured yet — Sources will tell you which.</p></div>`;
 
-function people(){
-  return `<table><tr><th>Name</th><th>Kind</th><th>Role</th><th>Department</th>
-    <th>Standards held</th><th></th></tr>` + DATA.people.map(p=>`<tr>
-    <td class="s">${esc(p.name)}${p.is_external?' <span class="pill">external</span>':""}</td>
-    <td>${esc(p.actor_kind)}</td><td>${esc(p.job_title||"")}</td>
-    <td>${esc(p.department||"")}</td><td>${p.holds}</td>
-    <td style="text-align:right"><button class="ghost delperson" data-id="${p.id}"
-      data-name="${esc(p.name)}" data-holds="${p.holds}">Delete</button></td></tr>`).join("")
-    + `</table>`;
-}
+  // grouped by node, because a node's four unknowns are one conversation, not four
+  const groups = {};
+  rows.forEach(g => (groups[g.key] ||= []).push(g));
+  const ordered = Object.entries(groups).sort((a,b) =>
+    (b[1][0].leverage||0) - (a[1][0].leverage||0) || a[0].localeCompare(b[0]));
 
-function departmentsBlock(){
-  return `<div style="margin-top:26px;border-top:1px solid var(--hair);padding-top:16px">
-    <div class="lbl" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;
-      color:var(--ink-3);margin-bottom:8px">Departments</div>
-    ${DATA.departments.map(d=>`<div class="item" style="display:flex;justify-content:space-between;
-      align-items:center;gap:12px"><div><span class="s">${esc(d.name)}</span>
-      <span class="muted"> · ${d.nodes} node${d.nodes==1?"":"s"}</span></div>
-      <button class="ghost deldept" data-id="${d.id}" data-name="${esc(d.name)}"
-        data-nodes="${d.nodes}">Delete</button></div>`).join("")
-      || '<p class="muted">None yet.</p>'}
-    <div class="row" style="margin-top:12px">
-      <div><input id="newdept" placeholder="Add a department"></div>
-      <button class="ghost" id="adddept">Add</button>
+  const head = `<div class="card" style="margin-bottom:16px">
+    <h2>Gaps — what we do not know that matters</h2>
+    <p class="muted" style="margin:-6px 0 0">Ranked by structural leverage rather than by
+      a priority somebody guessed: how much depends on the node, how much sits beneath it,
+      whether the expectation there is contested and whether anybody owns the decision.
+      The components are shown so the order can be argued with.</p>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="ghost" id="pickall">Select everything above zero</button>
+      <button class="ghost" id="pickclear">Clear</button>
+      <span class="muted" id="pickcount"></span>
+      <button id="topick">Take the selection to Ask</button>
     </div></div>`;
+
+  return head + ordered.map(([key, gs]) => {
+    const g = gs[0];
+    return `<div class="gapgroup">
+      <div style="display:flex;gap:14px;align-items:flex-start">
+        <div style="flex:1">
+          <div style="color:var(--ink-1)">${esc(g.node_name||key)}
+            <span class="muted"><code>${esc(key)}</code></span>
+            ${g.contested ? '<span class="pill" style="color:var(--critical)">contested</span>' : ""}
+            ${g.decision_unowned ? '<span class="pill" style="color:var(--critical)">nobody settles it</span>' : ""}</div>
+          <div class="why">${g.who_would_know
+            ? `<b style="color:var(--ink-1);font-weight:600">${esc(g.who_would_know)}</b> would know — ${esc(g.who_would_know_basis)}`
+            : '<span class="nobody">Nobody in the graph would know. That is the first gap: find out who answers for this.</span>'}</div>
+          <div class="lev">
+            <span><b>${g.dependents}</b> downstream</span>
+            <span><b>${g.descendants}</b> beneath it</span>
+            <span><b>${g.contested}</b> contested</span>
+          </div>
+        </div>
+        <div class="score">${g.leverage}<span>leverage</span></div>
+      </div>
+      ${gs.map(x=>`<div class="q">
+        <input type="checkbox" class="pick" data-id="${esc(gid(x))}"
+          ${PICKED.has(gid(x))?"checked":""}>
+        <div><div>${esc(x.question)}</div>
+          <div class="why"><code>${esc(x.rule)}</code> — ${esc(x.why)}</div></div>
+      </div>`).join("")}
+    </div>`;
+  }).join("");
 }
 
-function invites(){
-  const depts = DATA.departments.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join("");
-  const list = DATA.invites.map(i=>`<div class="item">
+// ── Ask ───────────────────────────────────────────────────────────────────────
+
+function askSection(){
+  const rows = DATA.gaps || [];
+  const picked = rows.filter(g => PICKED.has(gid(g)));
+  const depts = (DATA.departments||[]).map(d =>
+    `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+
+  // whoever the graph says would know, so the default selection is a real conversation
+  const byPerson = {};
+  rows.forEach(g => { if(g.who_would_know) (byPerson[g.who_would_know] ||= []).push(g); });
+  const people = Object.entries(byPerson).sort((a,b) => b[1].length - a[1].length);
+
+  const list = (DATA.invites||[]).map(i=>`<div class="item">
     <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
       <div>
-        <div class="s">${esc(i.person||"unnamed")}
+        <div style="color:var(--ink-1)">${esc(i.person||"unnamed")}
           ${i.department?`<span class="pill">${esc(i.department)}</span>`:""}
           ${i.revoked?'<span class="pill" style="color:var(--critical)">revoked</span>':""}</div>
-        ${i.scope_note?`<div class="why">${esc(i.scope_note)}</div>`:""}
+        <div class="why">${i.gaps||0} gap${i.gaps===1?"":"s"} it was sent to close ·
+          ${i.still_open||0} still open</div>
         <div class="muted" style="margin-top:5px">
           ${i.completed_at?"completed":(i.opened_at?"opened":"not opened yet")}</div>
       </div>
@@ -281,45 +271,239 @@ function invites(){
         </div>
       </div></div></div>`).join("") || '<p class="muted">No links yet.</p>';
 
-  return `<div style="border-bottom:1px solid var(--hair);padding-bottom:18px;margin-bottom:6px">
-      <div class="row">
-        <div><label>Person</label><input id="inv_name" placeholder="Their name"></div>
-        <div><label>Role</label><input id="inv_title" placeholder="e.g. Brand Lead"></div>
-        <div><label>Department</label><select id="inv_dept">${depts}</select></div>
-      </div>
-      <div style="margin-top:10px"><label>What to point them at (optional)</label>
-        <input id="inv_scope" placeholder="e.g. the pitch process, end to end"></div>
-      <div style="margin-top:12px"><button id="mkinv">Create link</button></div>
-      <p class="muted" style="margin-top:10px">One link, pointed at what this person
-        would actually know. A transcript from an interview you ran yourself goes to the
-        expectation-map skill, not here.</p>
-    </div>${list}`;
+  return `<div class="card" style="margin-bottom:16px">
+    <h2>Ask — where a gap becomes movement</h2>
+    <p class="muted" style="margin:-6px 0 14px">Two routes out, both landing in the same
+      rows. Either the agent runs a conversation scoped to these gaps, or you take the
+      questions into a call you run yourself and the transcript plugs them the next time
+      the skill runs.</p>
+
+    <div class="lbl">Who the graph says would know</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${people.map(([name, gs]) =>
+        `<button class="ghost pickperson" data-p="${esc(name)}">${esc(name)}
+          <span class="muted">${gs.length}</span></button>`).join("")
+        || '<span class="muted">Nobody in the graph can be attributed a gap yet. That is the finding, not a bug.</span>'}
+    </div>
+
+    <div class="lbl">Selected — ${picked.length} gap${picked.length===1?"":"s"}</div>
+    ${picked.length ? picked.map(g=>`<div class="item" style="padding:8px 0">
+        <div>${esc(g.question)}</div>
+        <div class="why">${esc(g.node_name||g.key)} · <code>${esc(g.rule)}</code>${
+          g.who_would_know ? ` · ${esc(g.who_would_know)}` : ""}</div></div>`).join("")
+      : '<p class="muted">Nothing selected. Pick gaps on the Gaps tab, or click a name above.</p>'}
+
+    <div class="lbl">Route one — the agent runs it</div>
+    <div class="row">
+      <div><label>Person</label><input id="inv_name" value="${esc(PERSON)}" placeholder="Their name"></div>
+      <div><label>Role</label><input id="inv_title" placeholder="e.g. Bid Manager"></div>
+      <div><label>Department</label><select id="inv_dept">${depts}</select></div>
+    </div>
+    <div style="margin-top:12px"><button id="mkinv" ${picked.length?"":"disabled"}>Create link</button>
+      <span class="muted" style="margin-left:10px">The question text is frozen into the
+        link, so the graph moving underneath cannot rewrite what they were sent to answer.</span></div>
+
+    <div class="lbl">Route two — you run it</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="ghost" id="mkq" ${picked.length?"":"disabled"}>Give me the questions</button>
+      <span class="muted">Writes nothing. The transcript is what closes these, next time
+        the skill runs.</span>
+    </div>
+    <div id="qout" style="margin-top:14px"></div>
+  </div>
+
+  <div class="card"><h2>Links already out</h2>${list}</div>`;
 }
 
-function gaps(){
-  return DATA.gaps.map((g,i)=>`<div class="item" style="display:flex;gap:10px">
-    <div class="gnum">${String(i+1).padStart(2,"0")}</div>
-    <div><div>${esc(g.question)}</div>
-    <div class="why"><code>${esc(g.rule)}</code> · ${esc(g.key)} — ${esc(g.why)}</div></div></div>`
-  ).join("") || '<p class="muted">Nothing captured yet, so nothing to ask.</p>';
+// ── Sources ───────────────────────────────────────────────────────────────────
+
+function sourcesSection(){
+  if(SOURCES === null){
+    fetch(`/api/console/client/${SEL}/sources`).then(r=>r.json()).then(rows => {
+      SOURCES = rows; if(TAB==="Sources") render();
+    });
+    return `<div class="card"><h2>Sources</h2><p class="muted">Loading…</p></div>`;
+  }
+  const rows = SOURCES.map(s=>`<tr>
+    <td class="s">${esc(s.about||"—")}<div class="muted">${esc(s.target_type)}</div></td>
+    <td>${s.is_hand_correction
+      ? `<span class="corr">hand correction</span><div class="muted">${esc(s.captured_by||"")}</div>`
+      : `${esc(s.source_type||"not recorded")}${s.source_label?`<div class="muted">${esc(s.source_label)}</div>`:""}`}</td>
+    <td>${esc(s.session_subject||"—")}${s.session_date?`<div class="muted">${esc(s.session_date)}</div>`:""}</td>
+    <td>${esc(s.excerpt||"")}</td>
+    <td class="muted">${esc(String(s.captured_at||"").slice(0,16).replace("T"," "))}</td>
+  </tr>`).join("");
+
+  const nodes = (DATA.coverage||[]).map(n =>
+    `<option value="${esc(n.key)}">${esc(n.name)}</option>`).join("");
+
+  return `<div class="card" style="margin-bottom:16px">
+    <h2>Sources — where every row came from</h2>
+    <p class="muted" style="margin:-6px 0 14px">Who said it, in which session, and whether
+      it is evidence at all. A correction you made by hand shows as exactly that, which is
+      what keeps the difference between what the client said and what we decided honest.</p>
+    <table><tr><th>About</th><th>Kind</th><th>Said by</th><th>Excerpt</th><th>Captured</th></tr>
+      ${rows || '<tr><td colspan="5" class="muted">Nothing captured yet.</td></tr>'}</table>
+  </div>
+
+  <div class="card">
+    <h2>Correct something by hand</h2>
+    <div class="row">
+      <div><label>Node</label><select id="c_node">${nodes}</select></div>
+      <div style="flex:2 1 320px"><label>What is actually the case</label>
+        <input id="c_note" placeholder="e.g. they call this the cost model, not the pricing build"></div>
+      <div style="flex:0 1 160px"><label>Your name</label><input id="c_who" value="Kristian"></div>
+    </div>
+    <div style="margin-top:12px"><button id="c_go">Record correction</button>
+      <span class="muted" style="margin-left:10px">Stored as a note against the node, stamped
+        with your name. It will never read as something a client said.</span></div>
+  </div>`;
 }
 
-function sessions(){
-  return `<table><tr><th>Date</th><th>Subject</th><th>Qs</th><th>New nodes</th>
-    <th>New expectations</th><th>Non-archetype</th><th>Calibration</th><th></th></tr>`
-    + DATA.discovery.map(s=>`<tr><td class="s">${esc(s.conducted_at)}</td>
-      <td>${esc(s.subject||"")}</td><td>${s.question_count??""}</td><td>${s.new_nodes}</td>
-      <td>${s.new_expectations}</td>
-      <td>${s.non_archetype_expectations==0?'<span style="color:var(--serious)">0 — failed session</span>':s.non_archetype_expectations}</td>
-      <td>${esc(s.calibration_result)}</td>
-      <td style="text-align:right"><button class="ghost delsession"
-        data-id="${s.session_id}">Delete</button></td></tr>`).join("")
-    + `</table><p class="muted" style="margin-top:10px">New nodes falling to zero across
-       consecutive sessions is the only honest signal that discovery is done.</p>`;
+// ── the client record ─────────────────────────────────────────────────────────
+// Configuration, not a window onto the graph, so it sits behind a button rather than
+// taking one of the four sections.
+
+function clientRecord(){
+  const ctx = (DATA.context||[]).map(c=>`<div class="item">
+    <div style="color:var(--ink-1)">${esc(c.label)}
+      ${c.required && !c.captured ? '<span class="pill" style="color:var(--serious)">missing</span>':""}</div>
+    <div class="why">${esc(c.why||"")}</div>
+    <input class="ctx" data-key="${esc(c.key)}" style="margin-top:7px"
+      value="${esc((DATA.context_values||{})[c.key]||"")}"></div>`).join("");
+  const people = (DATA.people||[]).map(p=>`<tr>
+    <td class="s">${esc(p.name)}${p.is_external?' <span class="pill">external</span>':""}</td>
+    <td>${esc(p.actor_kind)}</td><td>${esc(p.job_title||"")}</td>
+    <td>${esc(p.department||"")}</td><td>${p.holds}</td></tr>`).join("");
+  const depts = (DATA.departments||[]).map(d=>`<tr>
+    <td class="s">${esc(d.name)}</td><td>${esc(d.remit||"")}</td><td>${d.nodes}</td></tr>`).join("");
+
+  return `<div class="card" style="margin-bottom:18px">
+    <h2>${esc(DATA.org.name)} — the client record</h2>
+    <div class="lbl">Operating context</div>${ctx}
+    <div style="margin-top:12px"><button id="ctxsave">Save context</button>
+      <span class="muted" style="margin-left:10px">Written here this is the agreed view.
+        Individual beliefs are never overwritten from here — the divergence is the finding.</span></div>
+    <div class="lbl">Departments</div>
+    <table><tr><th>Name</th><th>Remit</th><th>Nodes</th></tr>${depts
+      || '<tr><td colspan="3" class="muted">None.</td></tr>'}</table>
+    <div class="lbl">People</div>
+    <table><tr><th>Name</th><th>Kind</th><th>Role</th><th>Department</th><th>Standards held</th></tr>
+      ${people || '<tr><td colspan="5" class="muted">None.</td></tr>'}</table>
+    <div class="lbl">Sessions</div>
+    <table><tr><th>Date</th><th>Subject</th><th>Questions</th><th>New nodes</th>
+      <th>New expectations</th><th>Non-archetype</th><th>Calibration</th></tr>
+      ${(DATA.discovery||[]).map(r=>`<tr><td class="s">${esc(r.conducted_at)}</td>
+        <td>${esc(r.subject||"")}</td><td>${r.question_count??""}</td><td>${r.new_nodes}</td>
+        <td>${r.new_expectations}</td><td>${r.non_archetype_expectations}</td>
+        <td>${esc(r.calibration_result)}</td></tr>`).join("")
+        || '<tr><td colspan="7" class="muted">No sessions yet.</td></tr>'}</table>
+    <div class="lbl">Danger</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="ghost" id="resetclient">Wipe the captured map</button>
+      <button class="ghost" id="delclient" style="color:var(--critical)">Delete client entirely</button>
+      <span class="muted">The first keeps the client, context, departments and people.
+        The second keeps nothing.</span>
+    </div>
+  </div>`;
 }
+
+// ── wiring ────────────────────────────────────────────────────────────────────
+// Held outside render() because the Ask form is rebuilt whenever a selection changes,
+// and a name typed into it should survive that.
+let PERSON = "";
 
 function wire(){
-  const save = document.getElementById("savectx");
+  const count = () => { const el = $("#pickcount");
+    if(el) el.textContent = `${PICKED.size} selected`; };
+  count();
+
+  document.querySelectorAll(".pick").forEach(cb => cb.onchange = () => {
+    cb.checked ? PICKED.add(cb.dataset.id) : PICKED.delete(cb.dataset.id);
+    count();
+  });
+  const all = $("#pickall");
+  if(all) all.onclick = () => {
+    (DATA.gaps||[]).filter(g=>g.leverage>0).forEach(g=>PICKED.add(gid(g)));
+    render();
+  };
+  const clr = $("#pickclear");
+  if(clr) clr.onclick = () => { PICKED = new Set(); render(); };
+  const topick = $("#topick");
+  if(topick) topick.onclick = () => { TAB="Ask"; render(); };
+
+  document.querySelectorAll(".pickperson").forEach(b => b.onclick = () => {
+    PICKED = new Set((DATA.gaps||[])
+      .filter(g => g.who_would_know === b.dataset.p).map(gid));
+    PERSON = b.dataset.p;
+    render();
+  });
+
+  const nameField = $("#inv_name");
+  if(nameField) nameField.oninput = () => { PERSON = nameField.value; };
+
+  const picked = () => (DATA.gaps||[]).filter(g=>PICKED.has(gid(g)))
+    .map(g=>({key:g.key, rule:g.rule}));
+
+  const mk = $("#mkinv");
+  if(mk) mk.onclick = async () => {
+    const name = $("#inv_name").value.trim(); if(!name) return $("#inv_name").focus();
+    const r = await fetch("/api/console/invite", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({org_id:SEL, person_name:name,
+        job_title:$("#inv_title").value.trim()||null,
+        department_id:$("#inv_dept").value||null, gaps: picked()})});
+    if(!r.ok) return alert((await r.json()).detail || "could not create the link");
+    PICKED = new Set(); PERSON = "";
+    await select(SEL); render();
+  };
+
+  const mkq = $("#mkq");
+  if(mkq) mkq.onclick = async () => {
+    const r = await fetch("/api/console/questions", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({org_id:SEL,
+        person_name:$("#inv_name").value.trim()||"whoever you are seeing",
+        gaps: picked()})});
+    if(!r.ok) return alert((await r.json()).detail || "could not build the list");
+    const d = await r.json();
+    const text = d.questions.map((q,i) =>
+      `${String(i+1).padStart(2,"0")}. ${q.question}\n    why it matters: ${q.why}`
+    ).join("\n\n");
+    $("#qout").innerHTML = `<pre class="qlist">${esc(text)}</pre>
+      <div style="margin-top:10px"><button class="ghost" id="qcopy">Copy</button>
+      <span class="muted" style="margin-left:10px">Nothing was written. Feed the transcript
+        to the expectation-map skill afterwards and these close on the next run.</span></div>`;
+    $("#qcopy").onclick = e => {
+      navigator.clipboard.writeText(text);
+      e.target.textContent = "Copied"; setTimeout(()=>e.target.textContent="Copy",1200);
+    };
+  };
+
+  document.querySelectorAll(".copy").forEach(b => b.onclick = () => {
+    navigator.clipboard.writeText(`${location.origin}/i/${b.dataset.t}`);
+    b.textContent = "Copied"; setTimeout(()=>b.textContent="Copy", 1200);
+  });
+  document.querySelectorAll(".revoke").forEach(b => b.onclick = async () => {
+    await fetch(`/api/console/invite/${b.dataset.t}/revoke`, {method:"POST"});
+    await select(SEL); render();
+  });
+
+  const cgo = $("#c_go");
+  if(cgo) cgo.onclick = async () => {
+    const note = $("#c_note").value.trim(); if(!note) return $("#c_note").focus();
+    const node = (DATA.coverage||[]).find(n=>n.key===$("#c_node").value);
+    if(!node) return alert("pick a node");
+    const r = await fetch(
+      `/api/console/correction?who=${encodeURIComponent($("#c_who").value.trim()||"Kristian")}`,
+      {method:"POST", headers:{"Content-Type":"application/json"},
+       body: JSON.stringify({org_id:SEL, target_type:"node",
+         target_id: node.node_id, note})});
+    if(!r.ok) return alert((await r.json()).detail || "could not record it");
+    SOURCES = null; await select(SEL); render();
+  };
+
+  const save = $("#ctxsave");
   if(save) save.onclick = async () => {
     for(const t of document.querySelectorAll(".ctx")){
       const v = t.value.trim(); if(!v) continue;
@@ -328,101 +512,26 @@ function wire(){
     }
     await select(SEL); render();
   };
-  const mk = document.getElementById("mkinv");
-  if(mk) mk.onclick = async () => {
-    const name = $("#inv_name").value.trim(); if(!name) return $("#inv_name").focus();
-    await fetch("/api/console/invite", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({org_id:SEL, person_name:name,
-        job_title:$("#inv_title").value.trim()||null,
-        department_id:$("#inv_dept").value||null,
-        scope_note:$("#inv_scope").value.trim()||null})});
-    await select(SEL); render();
-  };
-  document.querySelectorAll(".copy").forEach(b => b.onclick = () => {
-    navigator.clipboard.writeText(`${location.origin}/i/${b.dataset.t}`);
-    b.textContent = "Copied"; setTimeout(()=>b.textContent="Copy", 1200);
-  });
-  const reset = document.getElementById("resetclient");
+
+  const reset = $("#resetclient");
   if(reset) reset.onclick = async () => {
-    const i = await (await fetch(`/api/console/client/${SEL}/impact`)).json();
-    if(!confirm(`Clear the captured map for ${i.name}?\n\n`
-      + `${i.nodes} nodes, ${i.expectations} standards, ${i.edges} dependencies, `
-      + `${i.sessions} sessions.\n\nSetup, departments and people are kept.`)) return;
+    if(!confirm("Wipe every node, expectation, edge and session for this client?")) return;
     await fetch(`/api/console/client/${SEL}/reset`, {method:"POST"});
     await select(SEL); render();
   };
-
-  const del = document.getElementById("delclient");
+  const del = $("#delclient");
   if(del) del.onclick = async () => {
-    const i = await (await fetch(`/api/console/client/${SEL}/impact`)).json();
-    const typed = prompt(`Delete ${i.name} and everything in it?\n\n`
-      + `${i.nodes} nodes, ${i.expectations} standards, ${i.people} people, `
-      + `${i.departments} departments, ${i.sessions} sessions, ${i.context_items} setup items.\n\n`
-      + `This cannot be undone. Type the client name to confirm:`);
-    if(!typed) return;
-    const r = await fetch(`/api/console/client/${SEL}?confirm_name=${encodeURIComponent(typed)}`,
+    const name = prompt("Type the client name exactly to delete everything:");
+    if(!name) return;
+    const r = await fetch(`/api/console/client/${SEL}?confirm_name=${encodeURIComponent(name)}`,
       {method:"DELETE"});
-    if(!r.ok) return alert("Not deleted\n\n" + ((await r.json()).detail || "unknown error"));
-    SEL=null; DATA=null; await loadClients();
-    if(CLIENTS.length) await select(CLIENTS[0].id);
-    render();
+    if(!r.ok) return alert((await r.json()).detail || "not deleted");
+    SEL = null; DATA = null; SHOWREC = false;
+    await loadClients(); $("#stats").style.display="none"; render();
   };
-
-  document.querySelectorAll(".delperson").forEach(b => b.onclick = async () => {
-    const holds = Number(b.dataset.holds||0);
-    if(!confirm(`Delete ${b.dataset.name}?`)) return;
-    let r = await fetch(`/api/console/person/${b.dataset.id}`, {method:"DELETE"});
-    if(r.status === 409){
-      const msg = (await r.json()).detail;
-      alert("Can't delete yet\n\n" + msg);
-      if(!confirm("Delete them AND the standards they hold?")) return;
-      r = await fetch(`/api/console/person/${b.dataset.id}?force=true`, {method:"DELETE"});
-    }
-    if(!r.ok) return alert("Couldn't delete\n\n" + ((await r.json()).detail || "unknown error"));
-    await select(SEL); render();
-  });
-
-  document.querySelectorAll(".deldept").forEach(b => b.onclick = async () => {
-    const n = Number(b.dataset.nodes||0);
-    if(!confirm(`Delete ${b.dataset.name}?`
-      + (n ? `\n\n${n} node(s) will become unscoped rather than being deleted.` : ""))) return;
-    await fetch(`/api/console/department/${b.dataset.id}`, {method:"DELETE"});
-    await select(SEL); render();
-  });
-
-  const addd = document.getElementById("adddept");
-  if(addd) addd.onclick = async () => {
-    const n = $("#newdept").value.trim(); if(!n) return;
-    await fetch(`/api/departments?org_id=${SEL}&name=${encodeURIComponent(n)}`, {method:"POST"});
-    await select(SEL); render();
-  };
-
-  document.querySelectorAll(".delnode").forEach(b => b.onclick = async () => {
-    if(!confirm(`Delete "${b.dataset.name}" and every standard on it?`)) return;
-    const rr = await fetch(`/api/console/node/${SEL}/${encodeURIComponent(b.dataset.key)}`,
-      {method:"DELETE"});
-    if(!rr.ok) return alert("Couldn't delete\n\n" + ((await rr.json()).detail || "unknown error"));
-    await select(SEL); render();
-  });
-
-  document.querySelectorAll(".delsession").forEach(b => b.onclick = async () => {
-    const keep = confirm("Delete this session.\n\nOK = keep what it captured.\n"
-      + "Cancel = also delete the standards it recorded.");
-    await fetch(`/api/console/session/${b.dataset.id}?keep_captured=${keep}`, {method:"DELETE"});
-    await select(SEL); render();
-  });
-
-  document.querySelectorAll(".revoke").forEach(b => b.onclick = async () => {
-    await fetch(`/api/console/invite/${b.dataset.t}/revoke`, {method:"POST"});
-    await select(SEL); render();
-  });
 }
 
-(async () => {
-  await loadClients();
-  if(CLIENTS.length){ await select(CLIENTS[0].id); }
-  render();
-})();
+(async () => { await loadClients(); render(); })();
 </script>
 </body>
 </html>

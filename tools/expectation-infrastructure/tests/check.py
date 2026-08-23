@@ -507,6 +507,59 @@ def g4_not_note(c):
     return row["n"] == 0, f"{row['n']} corrections before anyone made one"
 
 
+# ── G5: the interview must open on the gaps the link was sent to close ───────
+
+@check("G5", "the agent's context names the gaps this session exists to close")
+def g5_scope_reaches_agent(c):
+    _tender_fixture(c)
+    g = c.one("select key, rule, question from ei.v_gaps where org_id = %s "
+              "and rule = 'contested_unowned' limit 1", c.org)
+    r = requests.post(f"{BASE}/api/console/invite", auth=AUTH, json={
+        "org_id": str(c.org), "person_name": "Priya Raman",
+        "gaps": [{"key": g["key"], "rule": g["rule"]}]})
+    token = r.json()["token"]
+    session = requests.post(f"{BASE}/api/invite/{token}/session").json()["session_id"]
+
+    from app.interview import _context
+    ctx = _context(str(c.org), session)
+    return ("opened against" in ctx and g["question"] in ctx), (
+        "named the gap" if g["question"] in ctx else ctx[-400:])
+
+
+@check("G5", "a session with no link falls back to the live queue, ranked")
+def g5_fallback(c):
+    _tender_fixture(c)
+    from app.interview import _context
+    ctx = _context(str(c.org), str(c.session))
+    top = c.one("select question from ei.v_gaps where org_id = %s "
+                "order by leverage desc, key, rule limit 1", c.org)["question"]
+    return ("No frozen scope" in ctx and top in ctx), (
+        "fell back and led with the most load-bearing gap"
+        if top in ctx else ctx[-400:])
+
+
+@check("G5", "the frozen scope survives the gap closing underneath it")
+def g5_frozen_scope(c):
+    _tender_fixture(c)
+    g = c.one("select key, rule, question from ei.v_gaps where org_id = %s "
+              "and rule = 'no_owner' limit 1", c.org)
+    r = requests.post(f"{BASE}/api/console/invite", auth=AUTH, json={
+        "org_id": str(c.org), "person_name": "Priya Raman",
+        "gaps": [{"key": g["key"], "rule": g["rule"]}]})
+    token = r.json()["token"]
+    session = requests.post(f"{BASE}/api/invite/{token}/session").json()["session_id"]
+    # somebody answers for it now, so the gap leaves the queue
+    c.call("record_node", c.org, c.session, "Pricing build", None, None,
+           "Alex Mercer", None, None, None)
+    from app.interview import _context
+    ctx = _context(str(c.org), session)
+    gone = c.one("select count(*) as n from ei.v_gaps where org_id = %s and key = %s "
+                 "and rule = 'no_owner'", c.org, g["key"])["n"]
+    return gone == 0 and g["question"] in ctx, (
+        "queue no longer lists it, the session still asks it"
+        if g["question"] in ctx else "the session lost its scope")
+
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 def main():

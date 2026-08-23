@@ -6,8 +6,19 @@
 <title>Expectation Map</title>
 <link rel="stylesheet" href="/static/style.css">
 <style>
-  .panes{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:20px;margin-top:20px;align-items:start}
+  /* One canvas, three lenses. The lens changes what is drawn on it, never the data
+     underneath — a lens that computes its own facts is a second map. */
+  .lenses{display:flex;gap:4px;border:1px solid var(--border);border-radius:9px;
+    padding:3px;background:var(--surface-1);width:fit-content}
+  .lens{padding:7px 14px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--ink-2);
+    white-space:nowrap}
+  .lens.on{background:var(--ink-1);color:var(--surface-1)}
+  .lenshint{color:var(--ink-3);font-size:12px;margin:10px 0 0;max-width:70ch}
+
+  .panes{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;margin-top:20px;
+    align-items:start}
   @media(max-width:1050px){.panes{grid-template-columns:1fr}}
+
   svg{width:100%;height:auto;display:block}
   .nodebox{cursor:pointer}
   .nodebox rect{fill:var(--node-fill);stroke:var(--rule);stroke-width:1.5}
@@ -18,7 +29,36 @@
   .nodebox text.m{font-size:11px;fill:var(--ink-3)}
   .comp{stroke:var(--hair);stroke-width:1;fill:none}
   .dep{fill:none;stroke-width:2}
+  .dep.cross{stroke-width:3.5}
   .kindchip{font-size:10px;font-weight:600}
+
+  /* the expectations grid — node against the four kinds */
+  .grid{width:100%;border-collapse:collapse;font-size:13px}
+  .grid th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;
+    color:var(--ink-3);font-weight:600;padding:0 8px 8px 0;border-bottom:1px solid var(--rule)}
+  .grid th.k{width:150px}
+  .grid td{padding:0;border-bottom:1px solid var(--hair);vertical-align:top}
+  .grid tr.group td{background:var(--plane);padding:7px 10px;font-size:11px;
+    text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);border-bottom:1px solid var(--rule)}
+  .grid td.nm{padding:10px 12px 10px 0;color:var(--ink-1);width:34%}
+  .cell{padding:8px 10px 8px 12px;border-left:1px solid var(--hair)}
+  .cell.empty{background:repeating-linear-gradient(135deg,transparent,transparent 5px,
+    var(--hair) 5px,var(--hair) 6px)}
+  .cell.hit{cursor:pointer}
+  .cell.hit:hover{background:var(--plane)}
+  .stmt{color:var(--ink-1);font-size:12.5px;line-height:1.4}
+  .holder{color:var(--ink-3);font-size:11px;margin-top:3px}
+  .cell.contested{box-shadow:inset 3px 0 0 var(--critical);padding-left:17px}
+
+  /* the structure tree */
+  .tree{font-size:13px}
+  .tnode{display:flex;gap:10px;align-items:baseline;padding:5px 0;cursor:pointer;
+    border-bottom:1px solid var(--hair)}
+  .tnode:hover{background:var(--plane)}
+  .tnode.sel{background:var(--plane)}
+  .tname{color:var(--ink-1)}
+  .tmeta{color:var(--ink-3);font-size:11px;margin-left:auto;white-space:nowrap}
+
   .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px;padding-top:14px;
     border-top:1px solid var(--hair);font-size:12px;color:var(--ink-2)}
   .legend .sw{display:inline-block;width:18px;height:3px;border-radius:2px;
@@ -31,9 +71,6 @@
   .meta{font-size:11px;color:var(--ink-3);margin:6px 0 0 26px;display:flex;gap:12px;flex-wrap:wrap}
   .flag{margin:8px 0 0 26px;font-size:12px;padding:8px 10px;border-radius:8px;
     border:1px solid var(--border);color:var(--ink-2)}
-  .gap{border-top:1px solid var(--hair);padding:11px 0;display:flex;gap:10px}
-  .gap:first-child{border-top:0;padding-top:0}
-  .gnum{font-family:ui-monospace,monospace;font-size:11px;color:var(--ink-3);padding-top:2px}
   .why{color:var(--ink-3);font-size:12px;margin-top:3px}
   .callout{background:var(--plane);border:1px solid var(--border);border-radius:8px;
     padding:10px 12px;font-size:13px;color:var(--ink-1)}
@@ -41,6 +78,12 @@
     border-radius:5px;border:1px solid var(--rule);font-size:10px;font-weight:700;color:var(--ink-3)}
   .chipkey.on{background:var(--ink-2);color:var(--node-fill);border-color:var(--ink-2)}
   .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);margin:14px 0 6px}
+  .step{border-top:1px solid var(--hair);padding:14px 0;display:flex;gap:14px}
+  .step:first-child{border-top:0}
+  .stepn{font-family:ui-monospace,monospace;font-size:11px;color:var(--ink-3);padding-top:3px;
+    flex:none;width:22px}
+  .pill{display:inline-block;font-size:11px;border:1px solid var(--border);border-radius:20px;
+    padding:1px 9px;color:var(--ink-3);margin-left:6px}
 </style>
 </head>
 <body>
@@ -49,7 +92,7 @@
 <header>
   <div>
     <h1 id="title">Expectation map</h1>
-    <p class="sub">Node tree with dependency edges, expectations by kind, and the gaps the structure finds in itself.</p>
+    <p class="sub">What we know, in three lenses over one canvas.</p>
     <p class="prov" id="prov">Loading…</p>
   </div>
   <div style="display:flex;gap:10px">
@@ -61,70 +104,68 @@
 <div class="stats" id="stats" style="margin-top:20px"></div>
 
 <div class="card" style="margin-top:20px">
-  <h2>The map — click any node</h2>
-  <svg id="map" role="img" aria-label="Node map"></svg>
-  <div class="legend">
-    <div><span class="sw" style="background:var(--e-info)"></span>Informational</div>
-    <div><span class="sw" style="background:var(--e-auth)"></span>Authorising</div>
-    <div><span class="sw" style="background:var(--e-constr)"></span>Constraining</div>
-    <div><span class="sw" style="background:var(--hair)"></span>Composition</div>
-    <div><span class="dot" style="background:var(--critical)"></span>Contested</div>
+  <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;
+              justify-content:space-between">
+    <div class="lenses" id="lenses"></div>
+    <select id="pullout" style="width:auto;max-width:320px"></select>
   </div>
-  <div class="legend" style="border-top:0;padding-top:0;margin-top:8px">
-    <div style="display:flex;align-items:center;gap:8px">
-      <span style="display:inline-flex;gap:3px">
-        <span class="chipkey on">O</span><span class="chipkey on">P</span>
-        <span class="chipkey">F</span><span class="chipkey">T</span>
-      </span>
-      <span><b style="color:var(--ink-1);font-weight:600">Filled = captured</b>, hollow = not asked yet —
-      <b style="color:var(--ink-1);font-weight:600">O</b>utput,
-      <b style="color:var(--ink-1);font-weight:600">P</b>rocess,
-      <b style="color:var(--ink-1);font-weight:600">F</b>it,
-      <b style="color:var(--ink-1);font-weight:600">T</b>hreshold</span>
-    </div>
-  </div>
+  <p class="lenshint" id="lenshint"></p>
+  <div id="canvas" style="margin-top:18px"></div>
+  <div class="legend" id="legend"></div>
 </div>
 
 <div class="panes">
   <div class="card" id="detail"></div>
   <div class="card">
-    <h2>Next questions — generated by the gaps</h2>
-    <div id="gaps"></div>
+    <h2>Open at this node</h2>
+    <div id="nodegaps"></div>
   </div>
 </div>
 
 <div class="card" style="margin-top:20px">
-  <h2>Depth by scope <span style="text-transform:none;letter-spacing:0">— denominator is <em>known</em> nodes, never the whole department</span></h2>
+  <h2>Coverage by scope <span style="text-transform:none;letter-spacing:0">— denominator is <em>known</em> nodes, never the whole department</span></h2>
   <table id="depth"></table>
-</div>
-
-<div class="card" style="margin-top:20px">
-  <h2>Discovery — is capture still finding new nodes?</h2>
-  <table id="disc"></table>
-  <p class="muted" style="margin-top:10px">
-    new_nodes falling to zero across consecutive sessions is the only honest breadth signal.
-    A session with zero non-archetype expectations is a failed session, not an efficient one.
-  </p>
 </div>
 
 </div>
 <script>
 const $ = s => document.querySelector(s);
-const KINDS = [["output","O"],["process","P"],["fit","F"],["threshold","T"]];
+const KINDS = [["output","O","Output"],["process","P","Process"],
+               ["fit","F","Fit"],["threshold","T","Threshold"]];
 const CVAR = {high:"var(--good)", medium:"var(--warn)", low:"var(--serious)"};
-let DATA=null, SEL=null;
+const LENSES = [
+  ["expectations", "Expectations",
+   "The default, because the expectation set is the asset and this is the lens that shows thinness at a glance. Every node against the four kinds, with the holder shown. A red edge on a cell means two people disagree there."],
+  ["structure", "Structure",
+   "The composition tree — department to workflow to node. This is what fit inherits down and what threshold allocates across, so a node with a large subtree and nothing captured is a bigger hole than the same node standing alone."],
+  ["dependencies", "Dependencies",
+   "The edge graph. Edges between two branches that share no parent below the top are drawn heavy: that is the coordination cost nobody owns, and the model says it is the real diagnostic."],
+];
+let DATA=null, SEL=null, LENS="expectations", PULL="";
 
 document.getElementById("tt").onclick = () => {
   const d = document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";
   document.documentElement.setAttribute("data-theme", d);
   $("#tt").textContent = d==="dark"?"Light mode":"Dark mode";
-  draw();
+  render();
 };
-const esc = s => String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const esc = s => String(s==null?"":s).replace(/[&<>"]/g,
+  c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const byId = () => Object.fromEntries((DATA.nodes||[]).map(n=>[n.id,n]));
+
+const params = new URLSearchParams(location.search);
+// Embedded in the console, the page's own header, stats and client picker are a second
+// copy of what is already on screen. Strip them rather than render them twice.
+if(params.get("embed")){
+  document.querySelector("header").style.display = "none";
+  document.getElementById("stats").style.display = "none";
+  document.querySelector(".wrap").style.padding = "0 0 24px";
+}
 
 async function boot(){
   const orgs = await (await fetch("/api/orgs")).json();
-  $("#org").innerHTML = orgs.map(o=>`<option value="${o.id}">${o.name}</option>`).join("");
+  $("#org").innerHTML = orgs.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join("");
+  if(params.get("org_id")) $("#org").value = params.get("org_id");
   $("#org").onchange = load;
   await load();
 }
@@ -141,39 +182,188 @@ async function load(){
     ["Fully specified", d.nodes_fully_specified ?? 0],
     ["Contested", d.contested ?? 0],
     ["Open questions", (DATA.gaps||[]).length],
-    ["Depth", (d.depth_pct ?? 0) + "%"],
+    ["Coverage", (d.depth_pct ?? 0) + "%"],
   ].map(([k,v])=>`<div class="stat"><span class="v">${v}</span><span class="k">${k}</span></div>`).join("");
 
-  $("#gaps").innerHTML = (DATA.gaps||[]).map((g,i)=>
-    `<div class="gap"><div class="gnum">${String(i+1).padStart(2,"0")}</div>
-       <div><div>${esc(g.q)}</div>
-       <div class="why"><code>${esc(g.rule)}</code> · ${esc(g.key)} — ${esc(g.w)}</div></div></div>`
-  ).join("") || '<p class="muted">No gaps — which usually means nothing has been captured yet.</p>';
-
-  $("#depth").innerHTML = "<tr><th>Scope</th><th>Known nodes</th><th>Depth</th><th>Fully specified</th>"
+  $("#depth").innerHTML = "<tr><th>Scope</th><th>Known nodes</th><th>Coverage</th><th>Fully specified</th>"
     + "<th>2+ holders</th><th>Seen from 2+ depts</th><th>No owner</th></tr>"
     + (DATA.depth||[]).map(r=>`<tr><td class="s">${esc(r.scope)}</td><td>${r.known_nodes}</td>
        <td>${r.depth_pct}%</td><td>${r.nodes_fully_specified}</td><td>${r.nodes_with_2plus_holders}</td>
        <td>${r.nodes_seen_from_2plus_departments}</td><td>${r.nodes_with_no_owner}</td></tr>`).join("");
 
-  $("#disc").innerHTML = "<tr><th>Date</th><th>Subject</th><th>Questions</th><th>New nodes</th>"
-    + "<th>New expectations</th><th>Non-archetype</th><th>Calibration</th></tr>"
-    + (DATA.discovery||[]).map(r=>`<tr><td class="s">${esc(r.conducted_at)}</td><td>${esc(r.subject)}</td>
-       <td>${r.question_count??""}</td><td>${r.new_nodes}</td><td>${r.new_expectations}</td>
-       <td>${r.non_archetype_expectations}</td><td>${esc(r.calibration_result)}</td></tr>`).join("");
+  // the workflow pull-out picker: every node with children is a workflow you can read
+  // on its own. That is a reading of the graph, not a competing structure.
+  const kids = new Set();
+  (DATA.nodes||[]).forEach(n => (n.parents||[]).forEach(p => kids.add(p)));
+  const flows = (DATA.nodes||[]).filter(n => kids.has(n.id));
+  $("#pullout").innerHTML = '<option value="">Whole map</option>'
+    + flows.map(f=>`<option value="${esc(f.id)}">Pull out: ${esc(f.name)}</option>`).join("");
+  $("#pullout").onchange = () => { PULL = $("#pullout").value; render(); };
 
   SEL = (DATA.nodes||[]).find(n=>(n.exps||[]).length) || (DATA.nodes||[])[0];
-  draw(); detail();
+  render();
 }
 
-// layered layout: depth from root, spread evenly within each layer
+// ── ancestry ──────────────────────────────────────────────────────────────────
+// Which top-level node a node hangs off. Two endpoints of an edge with different tops
+// share no parent below the root, which is the definition of a cross-branch edge.
+function tops(){
+  const map = byId(), memo = {};
+  const top = (id, guard=0) => {
+    if(memo[id]) return memo[id];
+    const n = map[id];
+    if(!n || guard > 12) return id;
+    const ps = (n.parents||[]).filter(p=>map[p]);
+    memo[id] = ps.length ? top(ps[0], guard+1) : id;
+    return memo[id];
+  };
+  (DATA.nodes||[]).forEach(n=>top(n.id));
+  return memo;
+}
+
+function subtreeOf(rootId){
+  const map = byId(), out = [], seen = new Set();
+  const walk = (id, depth) => {
+    if(seen.has(id) || depth > 12) return;
+    seen.add(id);
+    out.push({node: map[id], depth});
+    (DATA.nodes||[]).filter(n => (n.parents||[]).includes(id))
+      .forEach(c => walk(c.id, depth+1));
+  };
+  walk(rootId, 0);
+  return out.filter(r => r.node);
+}
+
+// nodes of the subtree read in dependency order: anything that must happen first comes
+// first. Kahn's algorithm over the edges that stay inside the subtree; ties keep tree
+// order, and a cycle is appended rather than dropped.
+function dependencyOrder(rows){
+  const ids = new Set(rows.map(r=>r.node.id));
+  const edges = (DATA.edges||[]).filter(e => ids.has(e.f) && ids.has(e.t));
+  const indeg = {}; rows.forEach(r => indeg[r.node.id] = 0);
+  edges.forEach(e => indeg[e.t]++);
+  const queue = rows.filter(r => indeg[r.node.id] === 0).map(r=>r.node.id);
+  const out = [], done = new Set();
+  while(queue.length){
+    const id = queue.shift();
+    if(done.has(id)) continue;
+    done.add(id); out.push(id);
+    edges.filter(e => e.f === id).forEach(e => {
+      if(--indeg[e.t] === 0) queue.push(e.t);
+    });
+  }
+  rows.forEach(r => { if(!done.has(r.node.id)) out.push(r.node.id); });
+  const map = byId();
+  return {order: out.map(id=>map[id]).filter(Boolean),
+          cyclic: out.length !== done.size};
+}
+
+// ── render ────────────────────────────────────────────────────────────────────
+
+function render(){
+  if(!DATA) return;
+  $("#lenses").innerHTML = LENSES.map(([k,label]) =>
+    `<div class="lens ${k===LENS?"on":""}" data-l="${k}">${label}</div>`).join("");
+  document.querySelectorAll(".lens").forEach(el =>
+    el.onclick = () => { LENS = el.dataset.l; render(); });
+  $("#lenshint").textContent = LENSES.find(l=>l[0]===LENS)[2];
+
+  // during a pull-out the lens strip is inert — the pull-out is a reading of the graph,
+  // not a fourth lens — so it goes rather than sitting there doing nothing
+  const inPull = !!PULL;
+  document.getElementById("lenses").style.display = inPull ? "none" : "";
+  $("#lenshint").style.display = inPull ? "none" : "";
+  if(inPull) return pullout();
+  ({expectations: gridLens, structure: treeLens, dependencies: depLens})[LENS]();
+  detail(); nodeGaps();
+}
+
+// Expectations — thinness at a glance
+function gridLens(){
+  $("#legend").innerHTML = `
+    <div><span class="chipkey on">O</span> captured</div>
+    <div><span class="chipkey">O</span> not asked yet</div>
+    <div><span class="dot" style="background:var(--critical)"></span>red edge — two people disagree here</div>`;
+  const groups = {};
+  (DATA.nodes||[]).forEach(n => (groups[n.department || "(unassigned)"] ||= []).push(n));
+  let h = `<table class="grid"><tr><th>Node</th>`
+    + KINDS.map(([,,label])=>`<th class="k">${label}</th>`).join("") + `</tr>`;
+  Object.keys(groups).sort().forEach(dept => {
+    h += `<tr class="group"><td colspan="5">${esc(dept)}</td></tr>`;
+    groups[dept].forEach(n => {
+      h += `<tr><td class="nm"><div>${esc(n.name)}</div>
+        <div class="muted"><code>${esc(n.id)}</code>${n.owner?"":" · no owner"}</div></td>`;
+      KINDS.forEach(([k]) => {
+        const es = (n.exps||[]).filter(e=>e.k===k);
+        if(!es.length){ h += `<td class="cell empty"></td>`; return; }
+        const contested = es.some(e=>e.contested);
+        h += `<td class="cell hit${contested?" contested":""}" data-id="${esc(n.id)}">
+          <div class="stmt">${esc(es[0].s.length>70?es[0].s.slice(0,69)+"…":es[0].s)}</div>
+          <div class="holder">${esc(es.map(e=>e.h).filter(Boolean).join(", ") || "holder not recorded")}
+            ${es.length>1?` · ${es.length} views`:""}</div></td>`;
+      });
+      h += `</tr>`;
+    });
+  });
+  $("#canvas").innerHTML = h + `</table>`;
+  document.querySelectorAll(".cell.hit").forEach(td => td.onclick = () => {
+    SEL = (DATA.nodes||[]).find(n=>n.id===td.dataset.id); detail(); nodeGaps();
+  });
+}
+
+// Structure — the composition tree, indented so the shape is the point
+function treeLens(){
+  $("#legend").innerHTML = `<div class="muted">Indent is composition. A node's output is
+    the aggregate of its children's; fit inherits down this tree absolutely and threshold
+    allocates across each sibling set.</div>`;
+  const map = byId();
+  const roots = (DATA.nodes||[]).filter(n => !(n.parents||[]).some(p=>map[p]));
+  let h = `<div class="tree">`;
+  const emit = (n, depth, seen) => {
+    if(seen.has(n.id) || depth > 12) return;
+    seen.add(n.id);
+    const kinds = new Set((n.exps||[]).map(e=>e.k));
+    h += `<div class="tnode ${SEL&&SEL.id===n.id?"sel":""}" data-id="${esc(n.id)}"
+      style="padding-left:${depth*22}px">
+      <span class="tname">${esc(n.name)}</span>
+      <span style="display:inline-flex;gap:3px">${KINDS.map(([k,l])=>
+        `<span class="chipkey ${kinds.has(k)?"on":""}">${l}</span>`).join("")}</span>
+      <span class="tmeta">${n.owner?esc(n.owner):"<span style='color:var(--serious)'>no owner</span>"}</span>
+    </div>`;
+    (DATA.nodes||[]).filter(c => (c.parents||[]).includes(n.id))
+      .forEach(c => emit(c, depth+1, seen));
+  };
+  const seen = new Set();
+  roots.forEach(r => emit(r, 0, seen));
+  (DATA.nodes||[]).forEach(n => { if(!seen.has(n.id)) emit(n, 0, seen); });
+  $("#canvas").innerHTML = h + `</div>`;
+  document.querySelectorAll(".tnode").forEach(el => el.onclick = () => {
+    SEL = (DATA.nodes||[]).find(n=>n.id===el.dataset.id); render();
+  });
+}
+
+// Dependencies — the edge graph, cross-branch edges drawn heavy
+function depLens(){
+  const top = tops();
+  const cross = (DATA.edges||[]).filter(e => top[e.f] && top[e.t] && top[e.f] !== top[e.t]);
+  $("#legend").innerHTML = `
+    <div><span class="sw" style="background:var(--e-info)"></span>Informational</div>
+    <div><span class="sw" style="background:var(--e-auth)"></span>Authorising</div>
+    <div><span class="sw" style="background:var(--e-constr)"></span>Constraining</div>
+    <div><span class="sw" style="background:var(--hair)"></span>Composition</div>
+    <div><b style="color:var(--ink-1);font-weight:600">${cross.length} cross-branch</b>
+      — drawn heavy. Nobody owns the handoff between two branches that meet only at the top.</div>`;
+  $("#canvas").innerHTML = `<svg id="map" role="img" aria-label="Node map"></svg>`;
+  drawSvg(DATA.nodes||[], DATA.edges||[], top);
+}
+
 function layout(nodes){
-  const byId = Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const map = Object.fromEntries(nodes.map(n=>[n.id,n]));
   const depth = {};
   const dep = (id, guard=0) => {
     if(depth[id]!==undefined) return depth[id];
-    const n = byId[id]; if(!n || guard>12) return 0;
-    const ps = (n.parents||[]).filter(p=>byId[p]);
+    const n = map[id]; if(!n || guard>12) return 0;
+    const ps = (n.parents||[]).filter(p=>map[p]);
     depth[id] = ps.length ? Math.max(...ps.map(p=>dep(p,guard+1)))+1 : 0;
     return depth[id];
   };
@@ -181,20 +371,18 @@ function layout(nodes){
   const layers = {};
   nodes.forEach(n => (layers[depth[n.id]] ||= []).push(n));
   const NW=200, NH=84, GAPX=40, GAPY=110;
-  const widest = Math.max(...Object.values(layers).map(l=>l.length));
+  const widest = Math.max(1, ...Object.values(layers).map(l=>l.length));
   const W = Math.max(900, widest*(NW+GAPX)+GAPX);
   const pos = {};
   Object.keys(layers).sort((a,b)=>a-b).forEach(k=>{
     const l = layers[k], span = l.length*(NW+GAPX)-GAPX, x0 = (W-span)/2;
     l.forEach((n,i)=> pos[n.id] = {x: x0+i*(NW+GAPX), y: 40+k*(NH+GAPY)});
   });
-  const H = 40 + (Object.keys(layers).length)*(NH+GAPY) + 40;
+  const H = 40 + (Object.keys(layers).length||1)*(NH+GAPY) + 40;
   return {pos, W, H, NW, NH};
 }
 
-function draw(){
-  if(!DATA) return;
-  const nodes = DATA.nodes||[], edges = DATA.edges||[];
+function drawSvg(nodes, edges, top){
   const {pos, W, H, NW, NH} = layout(nodes);
   const svg = $("#map");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -211,15 +399,17 @@ function draw(){
     const f = pos[e.f], t = pos[e.t]; if(!f||!t) return;
     const col = e.ty==="authorising" ? "var(--e-auth)"
               : e.ty==="constraining" ? "var(--e-constr)" : "var(--e-info)";
+    const isCross = top && top[e.f] && top[e.t] && top[e.f] !== top[e.t];
+    const cls = "dep" + (isCross ? " cross" : "");
     if(Math.abs(f.y-t.y) < 1){
       const adjacent = Math.abs(t.x-f.x) <= NW+60;
       s += adjacent
-        ? `<path class="dep" stroke="${col}" marker-end="url(#ar)"
+        ? `<path class="${cls}" stroke="${col}" marker-end="url(#ar)"
              d="M ${f.x+NW} ${f.y+NH/2} L ${t.x-10} ${t.y+NH/2}"/>`
-        : `<path class="dep" stroke="${col}" marker-end="url(#ar)"
+        : `<path class="${cls}" stroke="${col}" marker-end="url(#ar)"
              d="M ${f.x+NW/2} ${f.y+NH} Q ${(f.x+t.x)/2+NW/2} ${f.y+NH+90}, ${t.x+NW/2} ${t.y+NH+5}"/>`;
     } else {
-      s += `<path class="dep" stroke="${col}" marker-end="url(#ar)"
+      s += `<path class="${cls}" stroke="${col}" marker-end="url(#ar)"
              d="M ${f.x+NW/2} ${f.y+NH} L ${t.x+NW/2} ${t.y-10}"/>`;
     }
   });
@@ -236,7 +426,7 @@ function draw(){
         fill="${on?'var(--node-fill)':'var(--ink-3)'}">${l}</text>`;
     });
     const nm = n.name.length>25 ? n.name.slice(0,24)+"…" : n.name;
-    s += `<g class="nodebox${n.weak?" weak":""}${SEL&&SEL.id===n.id?" sel":""}" data-id="${n.id}" tabindex="0">
+    s += `<g class="nodebox${n.weak?" weak":""}${SEL&&SEL.id===n.id?" sel":""}" data-id="${esc(n.id)}" tabindex="0">
       <rect x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="10"/>
       <text class="t" x="${p.x+14}" y="${p.y+26}">${esc(nm)}</text>
       <text class="m" x="${p.x+14}" y="${p.y+44}">${(n.exps||[]).length} expectation${(n.exps||[]).length===1?"":"s"}${n.owner?"":" · no owner"}</text>
@@ -247,19 +437,70 @@ function draw(){
 
   svg.innerHTML = s;
   svg.querySelectorAll(".nodebox").forEach(g => {
-    g.onclick = () => { SEL = nodes.find(n=>n.id===g.dataset.id); draw(); detail(); };
+    g.onclick = () => { SEL = nodes.find(n=>n.id===g.dataset.id); render(); };
   });
 }
 
+// ── the workflow pull-out ─────────────────────────────────────────────────────
+// One workflow on its own, read in dependency order. Scoped to a single workflow the
+// claim about order is local and defensible, which is what makes this an artefact a
+// client can point at and argue with rather than a process map pretending to be one.
+
+function pullout(){
+  const rows = subtreeOf(PULL);
+  const root = rows[0] && rows[0].node;
+  if(!root){ $("#canvas").innerHTML = '<p class="muted">Nothing beneath that node.</p>'; return; }
+  const {order, cyclic} = dependencyOrder(rows.slice(1));
+  const gapsByKey = {};
+  (DATA.gaps||[]).forEach(g => (gapsByKey[g.key] ||= []).push(g));
+
+  $("#legend").innerHTML = `<div class="muted">Read in dependency order: anything that
+    must be settled before the next step can be accepted comes first.
+    ${cyclic ? "Some steps depend on each other in a loop — those are listed last, "
+             + "unordered, because claiming an order there would be a lie." : ""}</div>`;
+
+  let h = `<h2 style="font-size:16px;text-transform:none;letter-spacing:0;color:var(--ink-1);
+    margin:0 0 4px">${esc(root.name)}</h2>
+    <div class="muted" style="margin-bottom:16px">${esc(root.purpose||"")}
+      ${root.owner?` · answers for it: ${esc(root.owner)}`:""}</div>`;
+
+  order.forEach((n, i) => {
+    const kinds = new Set((n.exps||[]).map(e=>e.k));
+    const missing = KINDS.filter(([k])=>!kinds.has(k)).map(([,,label])=>label);
+    h += `<div class="step"><div class="stepn">${String(i+1).padStart(2,"0")}</div>
+      <div style="flex:1">
+        <div style="color:var(--ink-1)">${esc(n.name)}
+          ${n.owner?`<span class="pill">${esc(n.owner)}</span>`
+                   :'<span class="pill" style="color:var(--serious)">nobody answers for it</span>'}</div>
+        ${(n.exps||[]).map(e=>`<div style="margin-top:7px;display:flex;gap:8px">
+            <span class="badge">${KINDS.find(k=>k[0]===e.k)[1]}</span>
+            <div><div>${esc(e.s)}</div>
+              <div class="why">${esc(e.h||"holder not recorded")}${e.contested?" · contested":""}</div></div>
+          </div>`).join("")}
+        ${missing.length?`<div class="why" style="margin-top:8px">Not asked yet: ${missing.join(", ")}</div>`:""}
+        ${(gapsByKey[n.id]||[]).length?`<div class="why">${(gapsByKey[n.id]||[]).length}
+          open question${(gapsByKey[n.id]||[]).length===1?"":"s"} here</div>`:""}
+      </div></div>`;
+  });
+  $("#canvas").innerHTML = h;
+  $("#detail").innerHTML = `<h2>The pull-out</h2><p class="muted">One workflow, read on its
+    own. Switch the picker back to <em>Whole map</em> to return to the lenses.</p>`;
+  $("#nodegaps").innerHTML = `<p class="muted">${(DATA.gaps||[]).filter(g =>
+    rows.some(r=>r.node.id===g.key)).length} open across this workflow.</p>`;
+}
+
+// ── the panels ────────────────────────────────────────────────────────────────
+
 function detail(){
-  const n = SEL; if(!n) return;
+  const n = SEL;
+  if(!n) return $("#detail").innerHTML = '<p class="muted">Nothing captured yet.</p>';
   let h = `<h2 style="margin-bottom:2px">${esc(n.name)}</h2>
     <div class="muted" style="margin-bottom:12px"><code>${esc(n.id)}</code>
-    ${n.department?" · "+esc(n.department):""} ${n.owner?" · owned by "+esc(n.owner):" · <span style='color:var(--serious)'>no accountable owner</span>"}</div>`;
+    ${n.department?" · "+esc(n.department):""} ${n.owner?" · answers for it: "+esc(n.owner):" · <span style='color:var(--serious)'>no accountable owner</span>"}</div>`;
   if(!(n.exps||[]).length) h += `<p class="muted">${esc(n.note||"Nothing captured here yet.")}</p>`;
   (n.exps||[]).forEach(e=>{
     h += `<div class="exp"><div class="rowx">
-      <span class="badge" title="${e.k}">${KINDS.find(k=>k[0]===e.k)[1]}</span>
+      <span class="badge" title="${esc(e.k)}">${KINDS.find(k=>k[0]===e.k)[1]}</span>
       <div>${esc(e.s)}${e.band?` <span class="muted">(${esc(e.band)})</span>`:""}</div></div>
       <div class="meta">
         <span><span class="dot" style="background:${CVAR[e.c]||"var(--ink-3)"}"></span>${esc(e.c)} confidence</span>
@@ -278,6 +519,18 @@ function detail(){
     if(n.derived.call) h += `<div class="lbl">Human-call condition</div><div class="callout">${esc(n.derived.call)}</div>`;
   }
   $("#detail").innerHTML = h;
+}
+
+function nodeGaps(){
+  const n = SEL;
+  const gs = (DATA.gaps||[]).filter(g => n && g.key === n.id);
+  $("#nodegaps").innerHTML = gs.map(g =>
+    `<div class="gap" style="border-top:1px solid var(--hair);padding:11px 0">
+       <div>${esc(g.q)}</div>
+       <div class="why">${esc(g.who ? g.who + " would know — " + g.why_them
+                                    : "nobody in the graph would know. That is the first gap.")}</div>
+     </div>`).join("")
+    || '<p class="muted">Nothing open here. Either it is well covered, or nothing has been captured against it yet.</p>';
 }
 
 boot();

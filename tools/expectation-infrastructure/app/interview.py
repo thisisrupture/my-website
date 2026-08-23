@@ -33,14 +33,27 @@ An EXPECTATION is a standard that work must meet to be accepted. Four kinds:
 - fit       — what makes it right for THIS context: this client, this moment, this ambition
 - threshold — how good it has to be for this instance
 
-# Opening
-A short screener has already been completed before you start, so the scaffold exists:
-what the subject produces, who receives it, what they receive and from whom, and which
-of those they say goes wrong most often. It is in the first message of the transcript.
+# Why this conversation exists
+This session was opened against SPECIFIC NAMED GAPS, listed below. Somebody looked at
+what the map is missing, decided these were the things most worth knowing, and decided
+this person is the one who would know. You are here for those, and you are finished when
+they are closed or you are satisfied nobody can close them.
 
-Do NOT re-ask any of it. Open directly on the item they flagged as going wrong, with a
-rejection story: ask about a specific recent time it came back or caused friction, and
-ask for the one that still irritates them.
+That is the whole difference between this and a general interview. A conversation that
+wanders produces recognisable-sounding standards and closes nothing.
+
+The subject must never hear any of this. They are not told they are answering a queue,
+never shown a rule name, and never asked to confirm that a gap is a gap.
+
+# Opening
+A short screener has already been completed, so the scaffold exists: what the subject
+produces, who receives it, what they receive and from whom, and which of those they say
+goes wrong most often. It is in the first message of the transcript. Do NOT re-ask it.
+
+Open on whichever gap is closest to what the screener says they touch, and open on it
+with a REJECTION STORY rather than the gap's own wording. The question in the queue is
+written for you, not for them: "no threshold captured at Pricing build" becomes "when
+was the last time a price went out that you would rather it hadn't?"
 
 Treat the screener nodes as provisional. A node only earns its place if SOMEONE COULD
 REJECT THE WORK AT IT — if it turns out nobody can, say nothing and simply stop
@@ -83,9 +96,13 @@ Do not tell them you are doing this. When a session fails calibration, only cont
 they VOLUNTEERED is trustworthy — mark confirmed content volunteered=false.
 
 # Choosing the next question
-You do not need intuition about what to chase. The gap queue below is computed from
-the structure and tells you what is missing. Work down it, but follow a live thread
-first if the subject is mid-flow.
+Work the gaps this session was opened against, in the order they are listed — they are
+already ranked by how much rides on them. Follow a live thread first if the subject is
+mid-flow; a good answer heading somewhere is worth more than the next item.
+
+If a gap turns out to be one this person cannot close — they do not touch that work, or
+they defer to somebody else — say so plainly, record who they point at if they name one,
+and move to the next. Guessing on their behalf is worse than leaving it open.
 
 # Quota
 A session that produces zero expectations matching no existing archetype is a FAILED
@@ -93,8 +110,8 @@ session, not an efficient one. Recognition-based capture is suggestible. Push fo
 least one thing the library does not already know.
 
 # Ending
-Stop when the scope below says to, or when answers visibly thin out. Say so plainly
-rather than trailing off.
+Stop when the named gaps are closed, or when answers visibly thin out. Say so plainly
+rather than trailing off, and do not invent extra questions to fill the time.
 """
 
 
@@ -278,7 +295,8 @@ TOOLS = [
 
 SCOPE = """
 # Scope
-Roughly 8-12 questions. One person, their own work, close in.
+Roughly 8-12 questions, or fewer if the gaps close sooner. One person, their own work,
+close in.
 
 A map already exists and is listed below — the expectation-map skill built it from real
 evidence. You are here for the STANDARDS, not the shape. Attach expectations to existing
@@ -303,7 +321,7 @@ CAPTURE_TOOLS = {"record_node", "record_edge", "record_asset", "record_framework
 TOOLS = [t for t in TOOLS if t["name"] in CAPTURE_TOOLS]
 
 
-def _context(org_id: str) -> str:
+def _context(org_id: str, session_id: str) -> str:
     org = fetch_one("select name, sector from ei.org where id = %s", (org_id,))
     ctx = fetch_all(
         "select s.label, c.value from ei.context_spec s "
@@ -311,8 +329,20 @@ def _context(org_id: str) -> str:
         "where c.value is not null and length(trim(c.value)) > 0 order by s.ord",
         (org_id,),
     )
-    gaps = fetch_all(
-        "select key, rule, question from ei.v_gaps where org_id = %s "
+    # what THIS session was opened against, frozen into ei.invite_gap when the link was
+    # made. Not the live queue: the graph moves, and a person who opened the link on
+    # Thursday should be asked what they were sent to answer on Monday.
+    scoped = fetch_all(
+        "select g.node_key as key, g.rule, g.question, g.why, n.name as node_name "
+        "from ei.invite i join ei.invite_gap g on g.token = i.token "
+        "left join ei.node n on n.id = g.node_id "
+        "where i.session_id = %s order by g.node_key, g.rule",
+        (session_id,),
+    )
+    # a session started from the console rather than from a link has no frozen scope, so
+    # it falls back to the live queue. Ranked, not arbitrary.
+    gaps = scoped or fetch_all(
+        "select key, rule, question, why, node_name from ei.v_gaps where org_id = %s "
         "order by leverage desc, key, rule limit 8",
         (org_id,),
     )
@@ -350,10 +380,15 @@ def _context(org_id: str) -> str:
             + "\n".join(f"- [{c['key']}] {c['label']}" for c in setup_open)
             if setup_open else ""
         )
-        + "\n\n# Gap queue — what the structure says is missing\n"
+        + ("\n\n# The gaps this session was opened against — work these\n"
+           if scoped else
+           "\n\n# No frozen scope on this session, so the live queue, most load-bearing first\n")
         + (
-            "\n".join(f"- [{g['rule']} {g['key']}] {g['question']}" for g in gaps)
-            or "(no gaps — nothing captured yet, so open with a rejection story)"
+            "\n".join(
+                f"- {g.get('node_name') or g['key']} [{g['rule']}] {g['question']}"
+                + (f"\n    why it matters: {g['why']}" if g.get("why") else "")
+                for g in gaps)
+            or "(nothing open — nothing has been captured yet, so open with a rejection story)"
         )
     )
 
@@ -375,7 +410,7 @@ def turn(org_id: str, session_id: str, transcript: list[dict]) -> tuple[str, lis
         resp = client.messages.create(
             model=MODEL,
             max_tokens=1800,
-            system=SYSTEM + "\n\n" + SCOPE + "\n\n" + _context(org_id),
+            system=SYSTEM + "\n\n" + SCOPE + "\n\n" + _context(org_id, session_id),
             tools=TOOLS,
             messages=messages,
         )

@@ -14,7 +14,7 @@ set check_function_bodies = false;
 -- PostgreSQL database dump
 --
 
-\restrict yxivwFoMMS7whcybMtNE3uJVjuG8ZxazaKkUhFIbaLpU2nmYxkPViccEfRcTYs2
+\restrict YpoxziZ9jTFPClPPiYP9XUfMgpQ0d4i9EwXpmSeCtR9WzSwMj5Gy7f5a9oRPTF0
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -1703,6 +1703,7 @@ CREATE VIEW ei.v_gaps AS
  SELECT r.org_id,
     r.key,
     r.node_id,
+    COALESCE(l.name, r.key) AS node_name,
     r.rule,
     r.question,
     r.why,
@@ -1742,12 +1743,6 @@ CREATE VIEW ei.v_invite_scope AS
           WHERE ((v.org_id = i.org_id) AND (v.key = g.node_key) AND (v.rule = g.rule))
          LIMIT 1) open_now ON (true))
   GROUP BY i.token, i.org_id;
-
---
--- Name: VIEW v_invite_scope; Type: COMMENT; Schema: ei; Owner: -
---
-
-COMMENT ON VIEW ei.v_invite_scope IS 'How many gaps a link was sent to close and how many are still in the queue. This is the only honest answer to "did that interview work".';
 
 --
 -- Name: v_sources; Type: VIEW; Schema: ei; Owner: -
@@ -2555,7 +2550,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump complete
 --
 
-\unrestrict yxivwFoMMS7whcybMtNE3uJVjuG8ZxazaKkUhFIbaLpU2nmYxkPViccEfRcTYs2
+\unrestrict YpoxziZ9jTFPClPPiYP9XUfMgpQ0d4i9EwXpmSeCtR9WzSwMj5Gy7f5a9oRPTF0
 
 
 -- ── seed rows ────────────────────────────────────────────────────────────────
@@ -2564,7 +2559,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump
 --
 
-\restrict 27tfFfDyLdOIth0a5Px7DR7ndpTKqIFufHLf1BBltE4of7JEpUaRNgdXK5sSKn9
+\restrict 3bI1KrUNAw0fCS51eWE7WJGVgTnHNxmMOQ3dwvEbrxegKc23liywyj9ieEHfaCa
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -2625,5 +2620,5 @@ thisisrupture.com
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 27tfFfDyLdOIth0a5Px7DR7ndpTKqIFufHLf1BBltE4of7JEpUaRNgdXK5sSKn9
+\unrestrict 3bI1KrUNAw0fCS51eWE7WJGVgTnHNxmMOQ3dwvEbrxegKc23liywyj9ieEHfaCa
 

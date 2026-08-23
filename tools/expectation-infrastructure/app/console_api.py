@@ -100,7 +100,7 @@ def client(org_id: str, _=Depends(require_console)):
             "from ei.actor a left join ei.department d on d.id = a.department_id "
             "where a.org_id = %s order by a.actor_kind, a.name", (org_id,)),
         "coverage": fetch_all(
-            "select c.key, c.name, c.owner, c.performed_by, c.expectations, c.holders, "
+            "select c.node_id, c.key, c.name, c.owner, c.performed_by, c.expectations, c.holders, "
             "c.has_output, c.has_process, c.has_fit, c.has_threshold, c.contested, "
             "d.name as department "
             "from ei.v_coverage c join ei.node n on n.id = c.node_id "
@@ -109,7 +109,7 @@ def client(org_id: str, _=Depends(require_console)):
         "depth": fetch_all(
             "select * from ei.v_depth_by_scope where org_id = %s order by scope", (org_id,)),
         "gaps": fetch_all(
-            "select key, node_id, rule, question, why, leverage, dependents, "
+            "select key, node_id, node_name, rule, question, why, leverage, dependents, "
             "descendants, contested, decision_unowned, who_would_know, "
             "who_would_know_basis, who_would_know_id from ei.v_gaps "
             "where org_id = %s order by leverage desc, key, rule limit 60", (org_id,)),
