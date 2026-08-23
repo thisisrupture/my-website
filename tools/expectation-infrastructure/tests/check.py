@@ -48,8 +48,8 @@ class Ctx:
         conn.execute("update ei.actor set department_id = %s where id = %s",
                      (self.dept, self.subject))
         self.session = conn.execute(
-            "insert into ei.session (org_id, subject_role, department_id, mode, "
-            "question_count, calibration_result) values (%s,%s,%s,'skeleton',0,'not_run') "
+            "insert into ei.session (org_id, subject_role, department_id, "
+            "question_count, calibration_result) values (%s,%s,%s,0,'not_run') "
             "returning id", (self.org, self.subject, self.dept)).fetchone()["id"]
 
     def call(self, fn, *args):
@@ -263,48 +263,11 @@ def f4_explicit(c):
     return bool(row) and row["name"] == "Finance", f"{row}"
 
 
-# ── F5: the script must be able to reach its end ──────────────────────────────
-
-@check("F5", "structural items can be marked done, so the script advances")
-def f5_advance(c):
-    from app.interview import AUDIT_SCRIPT, audit_progress
-    stuck = [k for _s, k, _q in AUDIT_SCRIPT if k.startswith("__")]
-    # nothing recorded yet: every structural item is open
-    before = audit_progress(c.org, c.session)
-    if any(before[k] for k in stuck):
-        return False, "an item was already done before anything was recorded"
-
-    # walk the structural half of the script the way the agent is told to
-    c.call("record_department", c.org, c.session, "Commercial", None,
-           "Win rate above 30%", None, None)
-    c.call("record_node", c.org, c.session, "Tender process", "Win bids", None,
-           "Alex Mercer", None, None, None)
-    for stage in ("Qualification", "Pricing build"):
-        c.call("record_node", c.org, c.session, stage, None, None, "Alex Mercer",
-               "Tender process", None, None)
-    c.call("record_asset", c.org, c.session, "Client RFP", "unstructured", None, None, None)
-    c.call("record_edge", c.org, c.session, "Qualification", "Pricing build",
-           "informational", "Client RFP", "high", None, None)
-    c.call("record_workflow_fact", c.org, c.session, "Tender process", "break_point",
-           "Sits with Finance for days", None)
-
-    after = audit_progress(c.org, c.session)
-    open_now = [k for k in stuck if not after[k]]
-    return not open_now, f"still open: {open_now}" if open_now else "all eight satisfied"
-
-
-@check("F5", "the console stage bar agrees with the agent's checklist")
-def f5_bar(c):
-    from app.interview import AUDIT_SCRIPT, audit_progress
-    c.call("record_setup_item", c.org, c.session, "ambition", "Move up-market",
-           "high", "Alex Mercer", "client", False, None)
-    done = audit_progress(c.org, c.session)
-    by_stage = {}
-    for stage, key, _q in AUDIT_SCRIPT:
-        d = by_stage.setdefault(stage, [0, 0])
-        d[1] += 1
-        d[0] += int(done[key])
-    return by_stage[1] == [1, 1], f"stage totals {by_stage}"
+# F5 was "the audit script must be able to reach its end". The script is gone
+# (docs/app-purpose-and-shape.md), and with it the two checks that walked it. The fix
+# it protected — ei.audit_progress judging structural items from the structure rather
+# than from ei.org_context — went with the script. The name-guard and evidence checks
+# below are what stopped that class of bug at the source, and they stay.
 
 
 # ── F6: evidence must not duplicate on re-assertion ───────────────────────────

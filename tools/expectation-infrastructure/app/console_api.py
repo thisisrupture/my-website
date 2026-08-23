@@ -35,7 +35,6 @@ class NewInvite(BaseModel):
     person_name: str
     job_title: str | None = None
     department_id: str | None = None
-    mode: str = "depth"
     scope_note: str | None = None
 
 
@@ -93,10 +92,10 @@ def client(org_id: str, _=Depends(require_console)):
             "   and e.valid_to is null) as holds "
             "from ei.actor a left join ei.department d on d.id = a.department_id "
             "where a.org_id = %s order by a.actor_kind, a.name", (org_id,)),
-        "skeleton": fetch_all(
+        "coverage": fetch_all(
             "select c.key, c.name, c.owner, c.performed_by, c.expectations, c.holders, "
             "c.has_output, c.has_process, c.has_fit, c.has_threshold, c.contested, "
-            "d.name as department, n.in_skeleton "
+            "d.name as department "
             "from ei.v_coverage c join ei.node n on n.id = c.node_id "
             "left join ei.department d on d.id = n.department_id "
             "where c.org_id = %s order by d.name nulls last, c.key", (org_id,)),
@@ -109,54 +108,13 @@ def client(org_id: str, _=Depends(require_console)):
             "select session_id, conducted_at, subject, question_count, new_nodes, "
             "new_expectations, non_archetype_expectations, calibration_result "
             "from ei.v_discovery where org_id = %s", (org_id,)),
-        "readiness": fetch_all(
-            "select key, workflow, department, item, ord, label, why, derived, satisfied "
-            "from ei.v_skeleton_readiness where org_id = %s order by workflow, ord",
-            (org_id,)),
         "invites": fetch_all(
-            "select i.token, i.mode, i.scope_note, i.created_at, i.opened_at, "
+            "select i.token, i.scope_note, i.created_at, i.opened_at, "
             "i.completed_at, i.revoked, a.name as person, d.name as department "
             "from ei.invite i left join ei.actor a on a.id = i.actor_id "
             "left join ei.department d on d.id = i.department_id "
             "where i.org_id = %s order by i.created_at desc", (org_id,)),
     }
-
-
-class Transcript(BaseModel):
-    org_id: str
-    person_name: str
-    job_title: str | None = None
-    department_id: str | None = None
-    mode: str = "skeleton"
-    text: str
-
-
-@router.post("/transcript")
-def ingest_transcript(body: Transcript, _=Depends(require_console)):
-    """A human ran the interview. Feed the transcript in and it lands in the same
-    tables through the same writers."""
-    from .interview import extract
-
-    actor = fetch_one("select id from ei.actor where org_id = %s and lower(name) = lower(%s)",
-                      (body.org_id, body.person_name))
-    actor_id = actor["id"] if actor else execute(
-        "insert into ei.actor (org_id, name, actor_kind, job_title, department_id) "
-        "values (%s,%s,'person',%s,%s) returning id",
-        (body.org_id, body.person_name, body.job_title, body.department_id))["id"]
-
-    session = execute(
-        "insert into ei.session (org_id, subject_role, department_id, mode, question_count, "
-        "calibration_result, notes) values (%s,%s,%s,%s,0,'not_run',%s) returning id",
-        (body.org_id, actor_id, body.department_id, body.mode,
-         "Transcript of an interview conducted by a human, ingested rather than run in-app."),
-    )["id"]
-    execute("insert into ei.session_message (session_id, role, content) values (%s,'user',%s)",
-            (session, body.text))
-
-    summary, made = extract(body.org_id, session, body.text)
-    execute("insert into ei.session_message (session_id, role, content) values (%s,'assistant',%s)",
-            (session, summary))
-    return {"session_id": session, "summary": summary, "captured": len(made)}
 
 
 @router.post("/invite")
@@ -182,9 +140,9 @@ def create_invite(body: NewInvite, _=Depends(require_console)):
 
     token = secrets.token_urlsafe(16)
     execute(
-        "insert into ei.invite (token, org_id, department_id, actor_id, mode, scope_note) "
-        "values (%s,%s,%s,%s,%s,%s)",
-        (token, body.org_id, body.department_id, actor_id, body.mode, body.scope_note),
+        "insert into ei.invite (token, org_id, department_id, actor_id, scope_note) "
+        "values (%s,%s,%s,%s,%s)",
+        (token, body.org_id, body.department_id, actor_id, body.scope_note),
     )
     return {"token": token, "path": f"/i/{token}"}
 
@@ -193,18 +151,6 @@ def create_invite(body: NewInvite, _=Depends(require_console)):
 def revoke_invite(token: str, _=Depends(require_console)):
     execute("update ei.invite set revoked = true where token = %s", (token,))
     return {"ok": True}
-
-
-@router.post("/skeleton/{org_id}/toggle")
-def toggle_skeleton(org_id: str, node_key: str, _=Depends(require_console)):
-    row = execute(
-        "update ei.node set in_skeleton = not in_skeleton "
-        "where org_id = %s and key = %s returning key, in_skeleton",
-        (org_id, node_key),
-    )
-    if not row:
-        raise HTTPException(404, "unknown node")
-    return row
 
 
 @router.get("/session/{session_id}")

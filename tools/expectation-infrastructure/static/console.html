@@ -35,7 +35,7 @@
 <header>
   <div>
     <h1>Console</h1>
-    <p class="sub">Your side. Clients, setup, skeleton, interview links and progress.</p>
+    <p class="sub">Your side. Clients, setup, coverage, interview links and progress.</p>
     <p class="prov">Employees only ever see their own link — never this, never each other.</p>
   </div>
   <div style="display:flex;gap:10px">
@@ -77,7 +77,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-const TABS = ["Setup","Readiness","Skeleton","People","Interviews","Open questions","Sessions"];
+const TABS = ["Setup","Coverage","People","Interviews","Open questions","Sessions"];
 let CLIENTS=[], SEL=null, DATA=null, TAB="Setup";
 
 $("#tt").onclick = () => {
@@ -134,7 +134,7 @@ function render(){
   if(!DATA) return $("#body").innerHTML = '<p class="muted">Pick a client.</p>';
   $("#tabs").innerHTML = TABS.map(t=>`<div class="tab ${t===TAB?"on":""}" data-t="${t}">${t}</div>`).join("");
   document.querySelectorAll(".tab").forEach(el => el.onclick = () => { TAB=el.dataset.t; render(); });
-  $("#body").innerHTML = ({Setup:setup, Readiness:readiness, Skeleton:skeleton, People:()=>people()+departmentsBlock(),
+  $("#body").innerHTML = ({Setup:setup, Coverage:coverage, People:()=>people()+departmentsBlock(),
     Interviews:invites, "Open questions":gaps, Sessions:sessions})[TAB]();
   wire();
 }
@@ -218,49 +218,20 @@ function setup(){
     </div>`;
 }
 
-function readiness(){
-  const rows = DATA.readiness || [];
-  if(!rows.length) return `<p class="muted">No workflows in scope yet. Run a skeleton
-    interview with someone senior, or mark a top-level node as in scope on the Skeleton tab.</p>`;
-  const byFlow = {};
-  rows.forEach(r => (byFlow[r.workflow] ||= []).push(r));
-  return `<p class="muted" style="margin:-6px 0 16px">What has to be established before
-    depth interviews are worth running. Five of these compute from the structure as the
-    skeleton fills in; four have to be said out loud by someone senior.</p>`
-    + Object.entries(byFlow).map(([flow, items]) => {
-      const done = items.filter(i=>i.satisfied).length;
-      return `<div style="margin-bottom:26px">
-        <div style="display:flex;justify-content:space-between;align-items:baseline">
-          <div class="s" style="font-weight:600">${esc(flow)}
-            ${items[0].department?`<span class="pill">${esc(items[0].department)}</span>`:""}</div>
-          <div class="muted">${done} of ${items.length} ready</div>
-        </div>
-        ${items.map(i=>`<div class="item" style="display:flex;gap:10px;align-items:flex-start">
-          <span class="dot" style="margin-top:7px;background:${i.satisfied?"var(--good)":"var(--serious)"}"></span>
-          <div><div>${esc(i.label)}
-            <span class="pill">${i.derived?"computed":"must be asked"}</span></div>
-            <div class="why">${esc(i.why)}</div></div></div>`).join("")}
-      </div>`;
-    }).join("");
-}
-
-function skeleton(){
-  const rows = DATA.skeleton.map(n=>`<tr>
+function coverage(){
+  const rows = DATA.coverage.map(n=>`<tr>
     <td class="s">${esc(n.name)}<div class="muted">${esc(n.key)}${n.department?" · "+esc(n.department):""}</div></td>
     <td>${n.owner?esc(n.owner):'<span style="color:var(--serious)">none</span>'}</td>
     <td>${["output","process","fit","threshold"].map((k,i)=>
       `<span class="chipkey ${n["has_"+k]?"on":""}">${"OPFT"[i]}</span>`).join("")}</td>
     <td>${n.expectations}</td><td>${n.holders}</td>
     <td>${n.contested>0?'<span style="color:var(--critical)">yes</span>':""}</td>
-    <td><label class="muted" style="display:flex;gap:6px;align-items:center">
-      <input type="checkbox" class="skel" data-key="${esc(n.key)}" style="width:auto;margin:0"
-        ${n.in_skeleton?"checked":""}> in scope</label></td>
     <td style="text-align:right"><button class="ghost delnode" data-key="${esc(n.key)}"
       data-name="${esc(n.name)}">Delete</button></td></tr>`).join("");
-  return `<p class="muted" style="margin:-6px 0 14px">The agreed shape. Depth is measured
-    against what is in scope, so this decides what the percentage actually means.</p>
+  return `<p class="muted" style="margin:-6px 0 14px">Every node the skill has established,
+    against the four kinds. Thinness here is what the gap queue is ranking.</p>
     <table><tr><th>Node</th><th>Owner</th><th>Kinds captured</th><th>Exps</th>
-    <th>Holders</th><th>Contested</th><th></th><th></th></tr>${rows}</table>`;
+    <th>Holders</th><th>Contested</th><th></th></tr>${rows}</table>`;
 }
 
 function people(){
@@ -296,7 +267,6 @@ function invites(){
     <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
       <div>
         <div class="s">${esc(i.person||"unnamed")}
-          <span class="pill">${esc(i.mode)}</span>
           ${i.department?`<span class="pill">${esc(i.department)}</span>`:""}
           ${i.revoked?'<span class="pill" style="color:var(--critical)">revoked</span>':""}</div>
         ${i.scope_note?`<div class="why">${esc(i.scope_note)}</div>`:""}
@@ -316,35 +286,13 @@ function invites(){
         <div><label>Person</label><input id="inv_name" placeholder="Their name"></div>
         <div><label>Role</label><input id="inv_title" placeholder="e.g. Brand Lead"></div>
         <div><label>Department</label><select id="inv_dept">${depts}</select></div>
-        <div><label>Mode</label><select id="inv_mode">
-          <option value="skeleton">Skeleton — establish the shape</option>
-          <option value="depth" selected>Depth — capture the standards</option>
-        </select></div>
       </div>
       <div style="margin-top:10px"><label>What to point them at (optional)</label>
         <input id="inv_scope" placeholder="e.g. the pitch process, end to end"></div>
       <div style="margin-top:12px"><button id="mkinv">Create link</button></div>
-      <p class="muted" style="margin-top:10px">Audit interviews first, with senior people —
-        they cover all five stages. Depth interviews after, pointed at the parts of the
-        skeleton each person touches.</p>
-
-      <div style="margin-top:18px;border-top:1px solid var(--hair);padding-top:16px">
-        <div class="lbl" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;
-          color:var(--ink-3);margin-bottom:8px">Or paste a transcript</div>
-        <p class="muted" style="margin:0 0 10px">You ran the interview yourself. Same tools,
-          same tables — it extracts rather than converses.</p>
-        <div class="row">
-          <div><input id="tr_name" placeholder="Who was interviewed"></div>
-          <div><input id="tr_title" placeholder="Their role"></div>
-          <div><select id="tr_mode">
-            <option value="skeleton">Audit — all five stages</option>
-            <option value="depth">Depth — standards</option></select></div>
-        </div>
-        <textarea id="tr_text" style="margin-top:10px;min-height:130px"
-          placeholder="Paste the transcript"></textarea>
-        <div style="margin-top:10px"><button id="tr_go">Extract</button>
-          <span class="muted" id="tr_status" style="margin-left:10px"></span></div>
-      </div>
+      <p class="muted" style="margin-top:10px">One link, pointed at what this person
+        would actually know. A transcript from an interview you ran yourself goes to the
+        expectation-map skill, not here.</p>
     </div>${list}`;
 }
 
@@ -380,41 +328,16 @@ function wire(){
     }
     await select(SEL); render();
   };
-  document.querySelectorAll(".skel").forEach(c => c.onchange = async () => {
-    await fetch(`/api/console/skeleton/${SEL}/toggle?node_key=${encodeURIComponent(c.dataset.key)}`,
-      {method:"POST"});
-    await select(SEL); render();
-  });
   const mk = document.getElementById("mkinv");
   if(mk) mk.onclick = async () => {
     const name = $("#inv_name").value.trim(); if(!name) return $("#inv_name").focus();
     await fetch("/api/console/invite", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({org_id:SEL, person_name:name,
         job_title:$("#inv_title").value.trim()||null,
-        department_id:$("#inv_dept").value||null, mode:$("#inv_mode").value,
+        department_id:$("#inv_dept").value||null,
         scope_note:$("#inv_scope").value.trim()||null})});
     await select(SEL); render();
   };
-  const trgo = document.getElementById("tr_go");
-  if(trgo) trgo.onclick = async () => {
-    const text = $("#tr_text").value.trim(), name = $("#tr_name").value.trim();
-    if(!name) return $("#tr_name").focus();
-    if(!text) return $("#tr_text").focus();
-    trgo.disabled = true; $("#tr_status").textContent = "Extracting — this takes a minute…";
-    const r = await fetch("/api/console/transcript", {method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({org_id:SEL, person_name:name,
-        job_title:$("#tr_title").value.trim()||null,
-        department_id:$("#inv_dept")?$("#inv_dept").value:null,
-        mode:$("#tr_mode").value, text})});
-    trgo.disabled = false;
-    if(!r.ok){ $("#tr_status").textContent = ""; return alert("Extraction failed\n\n"
-      + ((await r.json()).detail || "unknown error")); }
-    const d = await r.json();
-    alert(`Extracted ${d.captured} item(s).\n\n${d.summary}`);
-    await select(SEL); render();
-  };
-
   document.querySelectorAll(".copy").forEach(b => b.onclick = () => {
     navigator.clipboard.writeText(`${location.origin}/i/${b.dataset.t}`);
     b.textContent = "Copied"; setTimeout(()=>b.textContent="Copy", 1200);

@@ -4,8 +4,12 @@ An interview agent that captures a company's expectations through conversation, 
 them straight to Postgres, and renders the resulting map. One FastAPI app serving both
 the API and the front end from a single origin.
 
-**Two screens.** `/` is the interview — what an employee sees. `/map` is the map, live
-from the database.
+**Two sides.** `/console` is yours, behind Basic auth: the window onto what the
+expectation-map skill has built, and the means of closing what it could not reach.
+`/i/{token}` is theirs — one link, one person, scoped to specific gaps and nothing else.
+
+`docs/app-purpose-and-shape.md` is what to read first. It settles what this application
+is for, and it reverses the assumption the earlier build rested on.
 
 ---
 
@@ -22,7 +26,6 @@ db/
   README.md          the migration log, and why the invariants live in Postgres
 tests/
   check.py           fast checks over the write path. Seconds, no Anthropic calls
-  drive_audit.py     end-to-end: drives a whole audit interview against a simulated subject
 docs/                findings from runs worth keeping
 render.yaml          the deploy. Secrets are set in Render's Environment tab, never here
 ```
@@ -122,13 +125,19 @@ type. Panels for the gap queue, depth by scope, and discovery.
 
 ## Honesty about state
 
-**Verified.** An audit interview has been driven end to end against a full replica of the
-schema — real HTTP, real Anthropic calls, a simulated senior subject — and it now
-completes the script. The write path's five invariants are tested directly and hold.
-`tests/check.py` covers the eight defects that first run exposed; the whole story is in
+**Verified.** The schema loads clean into an empty Postgres and the app boots and serves
+against it. The write path's five invariants are tested directly and hold, and
+`tests/check.py` — 20 checks, seconds, no Anthropic calls — passes in full. The eight
+defects the first end-to-end run exposed are covered there; the story is in
 `docs/write-path-run-2026-08-23.md`.
 
-**Not verified.** A depth-mode interview has never been run end to end, so
+An audit interview was driven end to end on 23 August and completed its script. That
+script has since been removed (`docs/app-purpose-and-shape.md`) — the expectation-map
+skill establishes structure from real evidence, so a general structural audit run by the
+application is the wrong instrument at the wrong time. The run is still worth reading for
+the defects it found, not for the instrument it exercised.
+
+**Not verified.** An interview has never been run end to end against a named gap, so
 `record_expectation` and the archetype quota have only been exercised by direct calls,
 not by the agent in conversation. Nothing has been deployed to Render yet.
 

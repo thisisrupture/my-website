@@ -18,6 +18,7 @@ They are recorded there too — this folder is the readable copy.
 | 2026-08-23 | `ei_department_from_reporting_line_f4` | a person's department is inferred from who they report to, never from silence |
 | 2026-08-23 | `ei_evidence_one_per_source_f6` | unique index: re-asserting the same fact is not a second piece of evidence |
 | 2026-08-23 | `ei_stage_and_section_f7` | `context_spec.section` split out of `stage_name`, so one row per stage |
+| 2026-08-23 | `ei_remove_audit_mode` | the audit script and skeleton mode go: `skeleton_spec`, `node.in_skeleton`, both skeleton views, `mode` on `session` and `invite` |
 
 ## Running the app without Supabase
 
@@ -29,7 +30,7 @@ exercised end to end:
 initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
 createdb eitest && psql -d eitest -f db/schema.sql
 DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
-python3 tests/check.py          # 22 checks over the write path, seconds, no API calls
+python3 tests/check.py          # 20 checks over the write path, seconds, no API calls
 ```
 
 Regenerate `schema.sql` with `./dump_schema.sh` after applying a migration. Quote

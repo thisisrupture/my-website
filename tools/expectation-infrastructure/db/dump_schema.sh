@@ -36,7 +36,7 @@ HDR
   echo "-- ── seed rows ────────────────────────────────────────────────────────────────"
   echo
   pg_dump "$DB" --schema=ei --data-only --no-owner --no-privileges \
-          --table='ei.context_spec' --table='ei.skeleton_spec' \
+          --table='ei.context_spec' \
           --table='ei.archetype' --table='ei.asset_library' --table='ei.house_domain' \
     | grep -v '^SET \|^SELECT pg_catalog.set_config' | cat -s
 } > "$OUT"

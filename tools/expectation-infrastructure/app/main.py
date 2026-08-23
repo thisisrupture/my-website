@@ -61,20 +61,14 @@ def map_page(_=Depends(require_console)):
 
 @app.get("/i/{token}")
 def interview_page(token: str):
-    """Their side. One link, one person, no pickers and no other clients.
-
-    Audit and depth are materially different conversations — a senior person being
-    asked about the whole business, versus someone talking about their own in-tray —
-    so they get different pages rather than one page with a flag."""
-    inv = fetch_one("select mode from ei.invite where token = %s", (token,))
-    page = "audit.html" if inv and inv["mode"] == "skeleton" else "interview.html"
-    return FileResponse(STATIC / page)
+    """Their side. One link, one person, no pickers and no other clients."""
+    return FileResponse(STATIC / "interview.html")
 
 
 @app.get("/api/invite/{token}")
 def api_invite(token: str):
     inv = fetch_one("""
-        select i.token, i.mode, i.scope_note, i.revoked, i.session_id,
+        select i.token, i.scope_note, i.revoked, i.session_id,
                o.id as org_id, o.name as org_name,
                d.id as department_id, d.name as department,
                a.id as actor_id, a.name as person, a.job_title
@@ -87,11 +81,11 @@ def api_invite(token: str):
         raise HTTPException(404, "This link is no longer active.")
     execute("update ei.invite set opened_at = coalesce(opened_at, now()) where token = %s",
             (token,))
-    # the skeleton this person is being asked about, so the screener can propose
+    # the part of the map this person is being asked about, so the screener can propose
     # rather than ask them to construct it
-    inv["skeleton"] = fetch_all(
+    inv["known_work"] = fetch_all(
         "select c.key, c.name from ei.v_coverage c join ei.node n on n.id = c.node_id "
-        "where c.org_id = %s and n.in_skeleton "
+        "where c.org_id = %s "
         "and (%s::uuid is null or n.department_id = %s) order by c.key",
         (inv["org_id"], inv["department_id"], inv["department_id"]),
     )
@@ -101,16 +95,16 @@ def api_invite(token: str):
 @app.post("/api/invite/{token}/session")
 def api_invite_session(token: str):
     inv = fetch_one(
-        "select token, org_id, department_id, actor_id, mode, session_id, revoked "
+        "select token, org_id, department_id, actor_id, session_id, revoked "
         "from ei.invite where token = %s", (token,))
     if not inv or inv["revoked"]:
         raise HTTPException(404, "This link is no longer active.")
     if inv["session_id"]:
         return {"session_id": inv["session_id"], "resumed": True}
     session = execute(
-        "insert into ei.session (org_id, subject_role, department_id, mode, "
-        "question_count, calibration_result) values (%s,%s,%s,%s,0,'not_run') returning id",
-        (inv["org_id"], inv["actor_id"], inv["department_id"], inv["mode"]),
+        "insert into ei.session (org_id, subject_role, department_id, "
+        "question_count, calibration_result) values (%s,%s,%s,0,'not_run') returning id",
+        (inv["org_id"], inv["actor_id"], inv["department_id"]),
     )
     execute("update ei.invite set session_id = %s where token = %s", (session["id"], token))
     return {"session_id": session["id"], "resumed": False}
@@ -264,7 +258,7 @@ def api_screener(session_id: str, body: Screener):
     judgements, so they are written directly rather than through the agent."""
     from . import writers
 
-    session = fetch_one("select id, org_id, mode from ei.session where id = %s", (session_id,))
+    session = fetch_one("select id, org_id from ei.session where id = %s", (session_id,))
     if not session:
         raise HTTPException(404, "unknown session")
 
@@ -299,7 +293,7 @@ def api_screener(session_id: str, body: Screener):
 def api_message(session_id: str, body: Message):
     from .interview import turn  # imported late so the app boots without an API key
 
-    session = fetch_one("select id, org_id, mode from ei.session where id = %s", (session_id,))
+    session = fetch_one("select id, org_id from ei.session where id = %s", (session_id,))
     if not session:
         raise HTTPException(404, "unknown session")
 
@@ -330,27 +324,7 @@ def api_message(session_id: str, body: Message):
     execute(
         "update ei.session set question_count = question_count + 1 where id = %s", (session_id,)
     )
-    out = {"question": question, "captured": tools}
-    if session.get("mode") == "skeleton":
-        from .interview import AUDIT_SCRIPT, audit_progress
-        # progress through THIS conversation, measured against the script the agent is
-        # actually working. Showing the company's cumulative context would tick stages
-        # before the subject had said anything, which reads as broken.
-        #
-        # One source of truth with the agent's own checklist: this used to be a second,
-        # looser calculation, so the bar and the agent could disagree about where the
-        # interview had got to.
-        done = audit_progress(session["org_id"], session_id)
-        by_stage: dict[int, dict] = {}
-        for stage, key, _q in AUDIT_SCRIPT:
-            d = by_stage.setdefault(stage, {"stage": stage, "items": 0, "captured": 0})
-            d["items"] += 1
-            d["captured"] += int(done[key])
-        out["stages"] = [
-            {**d, "required_missing": d["items"] - d["captured"]}
-            for d in sorted(by_stage.values(), key=lambda x: x["stage"])
-        ]
-    return out
+    return {"question": question, "captured": tools}
 
 
 @app.get("/api/session/{session_id}")

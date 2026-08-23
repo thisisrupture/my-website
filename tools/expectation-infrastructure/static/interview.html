@@ -138,9 +138,9 @@ async function boot(){
     + (INV.scope_note ? ` — ${INV.scope_note}` : "")
     + " · about fifteen minutes";
 
-  if((INV.skeleton||[]).length){
+  if((INV.known_work||[]).length){
     $("#proposed").style.display = "block";
-    $("#props").innerHTML = INV.skeleton.map(s=>
+    $("#props").innerHTML = INV.known_work.map(s=>
       `<div class="propose"><input type="checkbox" class="sk" data-name="${s.name}"
         id="sk_${s.key}"><label for="sk_${s.key}" style="margin:0">${s.name}</label></div>`).join("");
   }
@@ -175,7 +175,7 @@ $("#toInterview").onclick = async () => {
                           systems: null, most_problematic: $("#worst").value || null})});
   $("#screener").style.display = "none";
   $("#panes").style.display = "grid";
-  $("#scope").textContent = INV.mode === "skeleton" ? "Mapping the workflow" : "Conversation";
+  $("#scope").textContent = INV.scope_note || "Conversation";
   await send("");
 };
 

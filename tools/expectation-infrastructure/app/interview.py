@@ -93,7 +93,7 @@ session, not an efficient one. Recognition-based capture is suggestible. Push fo
 least one thing the library does not already know.
 
 # Ending
-Stop when the mode below says to, or when answers visibly thin out. Say so plainly
+Stop when the scope below says to, or when answers visibly thin out. Say so plainly
 rather than trailing off.
 """
 
@@ -276,275 +276,31 @@ TOOLS = [
 ]
 
 
-SKELETON_MODE = """
-# MODE: AUDIT
-You are talking to someone senior. This is the opening audit of the Focused
-Acceleration Model — nobody starts from zero, so before anything is designed you
-establish where the business stands today across all five stages, as THEY see it.
-
-You are capturing BELIEFS, not verdicts. Record what this person thinks, attributed to
-them. Do not reconcile it with what someone else said — divergence between senior
-people is the most useful thing this interview produces, and smoothing it over destroys
-it. If they contradict a colleague, record theirs too and move on without remarking on it.
-
-Across the five stages:
-01 the ambition — what are they trying to become
-02 the frames — what this business believes about itself that it has never tested, and
-   what the market takes for granted
-03 advantage — where they think it lies today
-04 delivery — how they are currently set up to produce it: the workflows, owners,
-   handoffs and what travels between them
-05 AI — what is already deployed and what it is expected to do
-
-Use record_setup_item for 01, 02, 03 and 05. Use record_node, record_edge and
-record_asset for 04 as they describe how work moves.
-
-You are also establishing the SHAPE of the workflows they name — not their standards.
-
-# Length and pacing
-This is a longer conversation than a depth interview — roughly 20-30 questions, because
-five stages cannot be covered in eight. Move on from a stage once you have something
-usable rather than exhausting it; you can come back if time allows. Do not announce the
-stages or say things like "moving on to stage three" — the subject sees the progress
-without being narrated at.
-
-Close by asking which stage of the workflow causes the most trouble. That answer decides
-where the depth interviews get pointed.
-
-Capture: what the workflow is, the stages it moves through, who owns each stage, what
-travels between them, and where it habitually breaks. Use record_node, record_edge and
-record_asset heavily. Record expectations only when someone states one unprompted; do
-not go hunting for them here.
-
-Ask about the workflow as a whole rather than about one artefact. "Walk me through what
-happens from X to Y" is a legitimate question in this mode and nowhere else.
-
-Your queue in this mode is the READINESS CHECKLIST below plus any UNANSWERED SETUP
-ITEMS. Setup items like decision rights and ways of working are better answered by a
-senior person than guessed at by a consultant — if one is unanswered and this subject
-would plausibly know, ask for it and record it with record_setup_item.
-
-The four checklist items that cannot be computed — boundaries, break point, gates,
-outcome — must be asked outright and stored with record_workflow_fact. The other five
-fall out of the nodes, owners and assets you record as you go.
-"""
-
-DEPTH_MODE = """
-# MODE: DEPTH
+SCOPE = """
+# Scope
 Roughly 8-12 questions. One person, their own work, close in.
-A skeleton already exists and is listed below. You are here for the STANDARDS, not the
-shape. Attach expectations to existing nodes wherever you can; create a node only when
-the subject describes work the skeleton genuinely missed.
 
-When their account contradicts the skeleton — a stage that does not exist, an owner who
-is not the owner, an order nobody follows — record it in the node notes. A skeleton the
-working level does not recognise is one of the more valuable findings available, and it
-only surfaces here.
+A map already exists and is listed below — the expectation-map skill built it from real
+evidence. You are here for the STANDARDS, not the shape. Attach expectations to existing
+nodes wherever you can; create a node only when the subject describes work the map
+genuinely missed.
+
+When their account contradicts the map — a step that does not exist, an owner who is not
+the owner, an order nobody follows — record it in the node notes. A map the working level
+does not recognise is one of the more valuable findings available, and it only surfaces
+here.
 """
 
 
-# Tool availability per mode. Instructions are advisory; an available tool eventually
-# gets used. Restricting the list makes the boundary structural instead of hopeful.
-AUDIT_TOOLS = {"record_node", "record_edge", "record_asset", "record_framework",
-               "record_ai_use", "record_workflow_fact", "record_setup_item",
-               "record_department", "record_team_member", "set_calibration"}
-DEPTH_TOOLS = {"record_node", "record_edge", "record_asset", "record_framework",
-               "record_ai_use", "record_expectation", "set_calibration"}
+# The agent may write standards and the structure a standard needs to hang on, and
+# nothing else. Instructions are advisory; an available tool eventually gets used, so
+# the boundary is a list rather than a paragraph. Beliefs about the business, the org
+# chart and the team belong to the skill, which reads the evidence rather than asking
+# one person to recite it.
+CAPTURE_TOOLS = {"record_node", "record_edge", "record_asset", "record_framework",
+                 "record_ai_use", "record_expectation", "set_calibration"}
 
-# The two modes are genuinely different tasks — the audit holds five threads at once,
-# depth is narrow and fast — so each may run its own model.
-AUDIT_MODEL = os.environ.get("ANTHROPIC_MODEL_AUDIT", MODEL)
-DEPTH_MODEL = os.environ.get("ANTHROPIC_MODEL_DEPTH", MODEL)
-
-
-def _tools_for(mode: str) -> list[dict]:
-    allowed = AUDIT_TOOLS if mode == "skeleton" else DEPTH_TOOLS
-    return [t for t in TOOLS if t["name"] in allowed]
-
-
-def _mode(session_id: str) -> str:
-    row = fetch_one("select mode from ei.session where id = %s", (session_id,))
-    return (row or {}).get("mode") or "depth"
-
-
-# ── the audit script ───────────────────────────────────────────────────────────
-# Standardised and ordered. Every senior person gets the same questions in the same
-# sequence, because the comparison between their answers is the finding. Wording is
-# fixed for the same reason — a reworded question produces an incomparable answer.
-
-AUDIT_SCRIPT = [
-    (1, "ambition",
-     "First, the company as a whole — what is it trying to become that it isn't today?"),
-    (2, "remit",
-     "And your part of it — what are you responsible for?"),
-    (2, "__objectives",
-     "What is your area trying to achieve this year? What would make it a good one?"),
-    (2, "operating_model",
-     "How is your area set up to deliver that?"),
-    (3, "team_shape",
-     "Who's in your team? Roles and rough numbers, and who reports to whom."),
-    (3, "decision_rights",
-     "Who decides what in your area, and who can overrule?"),
-    (3, "ways_of_working",
-     "How does work move between people day to day — what's the rhythm of it?"),
-    (4, "__workstreams",
-     "What are the main pieces of work your area runs?"),
-    (4, "__priority",
-     "Which of those matters most to what you just said you're trying to achieve?"),
-    (4, "__stages",
-     "Take that one. Walk me through it start to finish — what are the main stages?"),
-    (4, "__owners",
-     "Who is accountable for each of those stages? Not who does the work — who answers for it."),
-    (4, "__assets",
-     "What actually moves between those stages? Documents, data, approvals."),
-    (4, "__break",
-     "Where does that usually go wrong?"),
-    (4, "__handoffs",
-     "What does your area receive from elsewhere in the business, and what does it hand on?"),
-    (4, "external_constraints",
-     "What has to be signed off or cleared outside your area, and who holds that?"),
-    (5, "key_systems",
-     "Where does the work and the information actually live?"),
-    (5, "current_ai_use",
-     "What AI is already in use in your area — sanctioned or not — and what's it expected to do?"),
-]
-
-
-AUDIT_SYSTEM = """You are running the opening audit of a business, with a senior person.
-
-This is NOT an expectation interview. You are not hunting standards, not asking what
-got sent back, and not probing for tacit quality bars. That is a different conversation
-with different people. You are mapping STRUCTURE: what this person is
-responsible for, who is in their team, what their area is trying to achieve, and the
-workstreams that produce it.
-
-You are not asking about market frames, positioning, or where advantage lies. That is a
-separate piece of work with different instruments. If they volunteer a view on it, let
-it pass and carry on with the script.
-
-# Run the script
-Below is a fixed list of questions. Ask them IN ORDER, ONE AT A TIME, and keep the
-wording close to what is written. The wording is fixed on purpose: every senior person
-gets the same questions so their answers can be compared, and a reworded question
-produces an answer you cannot line up against anyone else's.
-
-You may add AT MOST ONE follow-up per question, and only when the answer contains no
-substance at all — a shrug, a deflection, or a definition of the question back at you.
-A short answer is not a reason to follow up. Senior people give short answers.
-
-Do not announce the areas. Do not say "moving to section three". Do not summarise their
-answer back to them. Ask, record, move on.
-
-# Record as you go
-Questions with a plain key record with record_setup_item, using that exact key.
-Questions whose key starts with __ are structural:
-
-__objectives  -> record_department with the objectives they state
-__workstreams -> record_node for each piece of work they name
-__priority    -> nothing to record; it just chooses which one to walk through next
-__stages      -> record_node per stage, with parent set to the workstream
-__owners      -> record_node again with owner set, one call per stage
-__assets      -> record_asset, and record_edge between the stages it travels between
-__break       -> record_workflow_fact with key "break_point"
-__handoffs    -> record_edge across department boundaries, and record_asset for what travels
-
-Team members from the team question: one record_team_member call each, with who they
-report to.
-
-# These are BELIEFS
-Record what this person thinks, attributed to them. Never reconcile it with what a
-colleague said, and never tell them a colleague disagreed. Divergence between senior
-people is the most valuable thing this produces, and pointing it out makes people
-revise toward consensus, which destroys it.
-
-# Ending
-When the script is finished, say so plainly and stop. Do not invent extra questions to
-fill time.
-"""
-
-
-def audit_progress(org_id: str, session_id: str) -> dict[str, bool]:
-    """Which script items this session has actually answered.
-
-    The eight structural items have keys beginning `__` and never appear in
-    ei.org_context, so a checklist built from org_context alone marks them undone
-    forever — and since the instruction is "ask the first unanswered one", the agent
-    gets pinned on `__objectives` and never reaches stage 5. That was F5, and it is
-    also most of why the same nodes got re-recorded every turn.
-
-    So the structural items are judged from the structure they were supposed to
-    produce. ei.evidence carries session_id for every write, which makes it the one
-    place that knows what this session did, as opposed to what the company knows.
-    """
-    answered = {r["key"] for r in fetch_all(
-        "select key from ei.org_context where session_id = %s", (session_id,))}
-
-    n = fetch_one("""
-        select
-          (select count(*) from ei.node where discovered_in_session = %(s)s) as nodes,
-          (select count(*) from ei.node n join ei.node_parent p on p.child_id = n.id
-            where n.discovered_in_session = %(s)s) as child_nodes,
-          (select count(*) from ei.node where discovered_in_session = %(s)s
-            and owner_actor_id is not null) as owned,
-          (select count(*) from ei.evidence
-            where session_id = %(s)s and target_type = 'asset') as assets,
-          (select count(*) from ei.evidence
-            where session_id = %(s)s and target_type = 'edge') as edges,
-          (select count(*) from ei.department d
-            where d.id = (select department_id from ei.session where id = %(s)s)
-              and length(trim(coalesce(d.objectives,''))) > 0) as objectives,
-          (select count(*) from ei.workflow_fact f join ei.node d on d.id = f.node_id
-            where d.org_id = %(o)s and f.key = 'break_point') as break_point
-    """, {"s": session_id, "o": org_id})
-
-    structural = {
-        "__objectives": n["objectives"] > 0,
-        "__workstreams": n["nodes"] > 0,
-        "__stages": n["child_nodes"] >= 2,
-        # a routing question — it picks which workstream to walk, and records nothing
-        "__priority": n["child_nodes"] >= 2,
-        "__owners": n["owned"] > 0,
-        "__assets": n["assets"] > 0,
-        "__break": n["break_point"] > 0,
-        "__handoffs": n["edges"] > 0,
-    }
-    return {key: (structural[key] if key.startswith("__") else key in answered)
-            for _stage, key, _q in AUDIT_SCRIPT}
-
-
-def _audit_context(org_id: str, session_id: str) -> str:
-    org = fetch_one("select name, sector from ei.org where id = %s", (org_id,))
-    done = audit_progress(org_id, session_id)
-    nodes = fetch_all("select key, name from ei.node where org_id = %s order by key",
-                      (org_id,))
-    assets = fetch_all("select name, format from ei.asset where org_id = %s order by name",
-                       (org_id,))
-    people = fetch_all(
-        "select a.name, a.job_title from ei.actor a where a.org_id = %s "
-        "and a.actor_kind = 'person' order by a.name", (org_id,))
-
-    lines = [f"{'[done]' if done[key] else '[   ]'} 0{stage} {key}: {question}"
-             for stage, key, question in AUDIT_SCRIPT]
-    remaining = [k for _s, k, _q in AUDIT_SCRIPT if not done[k]]
-
-    return (
-        f"# The company\n{org['name']}"
-        + (f" — {org['sector']}" if org and org.get("sector") else "")
-        + "\n\n# The script\n"
-        + "\n".join(lines)
-        + (f"\n\nAsk: {remaining[0]}. {len(remaining)} items left."
-           if remaining else "\n\nThe script is finished. Say so and stop.")
-        + "\n\n# Already recorded — do NOT record any of this again\n"
-        + "Workflows and stages: "
-        + (", ".join(f"{n['key']} {n['name']}" for n in nodes) or "(none yet)")
-        + "\nAssets: "
-        + (", ".join(f"{a['name']} ({a['format']})" for a in assets) or "(none yet)")
-        + "\nPeople: "
-        + (", ".join(f"{p['name']}" + (f" ({p['job_title']})" if p["job_title"] else "")
-                     for p in people) or "(none yet)")
-        + "\n\nRe-recording something on this list wastes the turn and buries the "
-          "provenance of the original. Record only what the LAST answer added."
-    )
+TOOLS = [t for t in TOOLS if t["name"] in CAPTURE_TOOLS]
 
 
 def _context(org_id: str) -> str:
@@ -562,9 +318,6 @@ def _context(org_id: str) -> str:
     setup_open = fetch_all(
         "select key, label from ei.v_context_gaps "
         "where org_id = %s and required and not captured order by ord", (org_id,))
-    readiness = fetch_all(
-        "select workflow, item, label from ei.v_skeleton_readiness "
-        "where org_id = %s and not satisfied order by key, ord", (org_id,))
     nodes = fetch_all("select key, name from ei.node where org_id = %s order by key", (org_id,))
     actors = fetch_all(
         "select name, actor_kind from ei.actor where org_id = %s order by name", (org_id,)
@@ -592,11 +345,6 @@ def _context(org_id: str) -> str:
         "# but a session that matches ONLY these has failed\n"
         + "\n".join(f"- {a['slug']} ({a['kind']}): {a['pattern_statement']}" for a in arch)
         + (
-            "\n\n# Skeleton readiness — still missing\n"
-            + "\n".join(f"- [{r['workflow']} · {r['item']}] {r['label']}" for r in readiness)
-            if readiness else ""
-        )
-        + (
             "\n\n# Client setup still unanswered — ask if this subject would know\n"
             + "\n".join(f"- [{c['key']}] {c['label']}" for c in setup_open)
             if setup_open else ""
@@ -621,22 +369,13 @@ def turn(org_id: str, session_id: str, transcript: list[dict]) -> tuple[str, lis
     """Run one turn. Returns (next question, tool calls made)."""
     messages = [{"role": m["role"], "content": m["content"]} for m in transcript]
     made: list[dict] = []
-    mode = _mode(session_id)
-    is_audit = mode == "skeleton"
-    tools = _tools_for(mode)
-    model = AUDIT_MODEL if mode == "skeleton" else DEPTH_MODEL
-    # an audit turn often records several beliefs at once, which was exhausting the
-    # budget before the model got round to writing the next question
-    budget = 3000 if mode == "skeleton" else 1800
 
     for _ in range(8):  # tool-use loop guard
         resp = client.messages.create(
-            model=model,
-            max_tokens=budget,
-            system=(AUDIT_SYSTEM + "\n\n" + _audit_context(org_id, session_id))
-                   if is_audit else
-                   (SYSTEM + "\n\n" + DEPTH_MODE + "\n\n" + _context(org_id)),
-            tools=tools,
+            model=MODEL,
+            max_tokens=1800,
+            system=SYSTEM + "\n\n" + SCOPE + "\n\n" + _context(org_id),
+            tools=TOOLS,
             messages=messages,
         )
         has_tools = any(b.type == "tool_use" for b in resp.content)
@@ -663,59 +402,3 @@ def turn(org_id: str, session_id: str, transcript: list[dict]) -> tuple[str, lis
                          "Ask your next question now. Just the question, nothing else."})
 
     return "Let's pause there — I've got enough to work with.", made
-
-
-EXTRACT = """You are processing the transcript of an interview that has already happened.
-Nobody is waiting on you and there is no next question to ask.
-
-Extract everything of substance into the tools: beliefs about the five stages via
-record_setup_item, workflow structure via record_node / record_edge / record_asset,
-and standards via record_expectation where someone states one plainly.
-
-Two rules that matter more here than in a live interview:
-- Record only what was actually said. A transcript invites inference; resist it. If a
-  standard is implied but never stated, do not record it.
-- Everything a person says about the five stages is THEIR belief. Attribute it. Do not
-  reconcile contradictions between speakers — keep both.
-
-When you have extracted everything, reply with a short plain summary of what you found
-and what was notably absent. No questions.
-"""
-
-
-def extract(org_id: str, session_id: str, transcript_text: str) -> tuple[str, list[dict]]:
-    """Ingest a transcript from an interview conducted by a human. Same writers, same
-    per-mode tool restrictions, no conversation."""
-    messages = [{"role": "user", "content": transcript_text}]
-    made: list[dict] = []
-    mode = _mode(session_id)
-    tools = _tools_for(mode)
-    model = AUDIT_MODEL if mode == "skeleton" else DEPTH_MODEL
-    # an audit turn often records several beliefs at once, which was exhausting the
-    # budget before the model got round to writing the next question
-    budget = 3000 if mode == "skeleton" else 1800
-
-    for _ in range(24):  # transcripts produce many more tool calls than a single turn
-        resp = client.messages.create(
-            model=model,
-            max_tokens=3000,
-            system=EXTRACT + "\n\n" + _context(org_id),
-            tools=tools,
-            messages=messages,
-        )
-        has_tools = any(b.type == "tool_use" for b in resp.content)
-        if resp.stop_reason == "tool_use" or (resp.stop_reason == "max_tokens" and has_tools):
-            messages.append({"role": "assistant", "content": resp.content})
-            results = []
-            for block in resp.content:
-                if block.type == "tool_use":
-                    out = _dispatch(block.name, block.input, org_id, session_id)
-                    made.append({"tool": block.name, "input": block.input, "result": out})
-                    results.append({"type": "tool_result", "tool_use_id": block.id,
-                                    "content": out})
-            messages.append({"role": "user", "content": results})
-            continue
-        text = "".join(b.text for b in resp.content if b.type == "text").strip()
-        return text, made
-
-    return "Stopped after 24 passes — the transcript may be very long.", made

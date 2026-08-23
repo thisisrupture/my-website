@@ -5,7 +5,7 @@
 --
 -- Load it into a throwaway local Postgres to run the app without touching Supabase:
 --     initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
---     createdb eitest && psql -d eitest -f migrations/schema.sql
+--     createdb eitest && psql -d eitest -f db/schema.sql
 --     DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
 
 set check_function_bodies = false;
@@ -14,7 +14,7 @@ set check_function_bodies = false;
 -- PostgreSQL database dump
 --
 
-\restrict k5axghOjzfZpvPT4SS8FoxxwFUeWErgyRoZVLk3g5fr4fHdAjdqtNpFVbLkb58H
+\restrict 7hN5B3uSGaWZUFWI42KUUMbYNYFFIMHjdEyBwUhfijqkxxgUuENOzwKbYAelarT
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -1137,14 +1137,12 @@ CREATE TABLE ei.invite (
     org_id uuid NOT NULL,
     department_id uuid,
     actor_id uuid,
-    mode text DEFAULT 'depth'::text NOT NULL,
     scope_note text,
     session_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     opened_at timestamp with time zone,
     completed_at timestamp with time zone,
-    revoked boolean DEFAULT false NOT NULL,
-    CONSTRAINT invite_mode_check CHECK ((mode = ANY (ARRAY['skeleton'::text, 'depth'::text])))
+    revoked boolean DEFAULT false NOT NULL
 );
 
 --
@@ -1167,7 +1165,6 @@ CREATE TABLE ei.node (
     purpose text,
     department_id uuid,
     discovered_in_session uuid,
-    in_skeleton boolean DEFAULT true NOT NULL,
     CONSTRAINT node_confidence_check CHECK ((confidence = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text])))
 );
 
@@ -1248,9 +1245,7 @@ CREATE TABLE ei.session (
     calibration_result text DEFAULT 'not_run'::text NOT NULL,
     notes text,
     department_id uuid,
-    mode text DEFAULT 'depth'::text NOT NULL,
-    CONSTRAINT session_calibration_result_check CHECK ((calibration_result = ANY (ARRAY['passed'::text, 'failed'::text, 'not_run'::text]))),
-    CONSTRAINT session_mode_check CHECK ((mode = ANY (ARRAY['skeleton'::text, 'depth'::text])))
+    CONSTRAINT session_calibration_result_check CHECK ((calibration_result = ANY (ARRAY['passed'::text, 'failed'::text, 'not_run'::text])))
 );
 
 --
@@ -1275,18 +1270,6 @@ CREATE TABLE ei.session_message (
     content text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT session_message_role_check CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text])))
-);
-
---
--- Name: skeleton_spec; Type: TABLE; Schema: ei; Owner: -
---
-
-CREATE TABLE ei.skeleton_spec (
-    key text NOT NULL,
-    ord integer NOT NULL,
-    label text NOT NULL,
-    why text NOT NULL,
-    derived boolean DEFAULT false NOT NULL
 );
 
 --
@@ -1561,95 +1544,6 @@ UNION ALL
   WHERE ((c.expectations > 1) AND (c.holder_departments <= 1));
 
 --
--- Name: workflow_fact; Type: TABLE; Schema: ei; Owner: -
---
-
-CREATE TABLE ei.workflow_fact (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    org_id uuid NOT NULL,
-    node_id uuid NOT NULL,
-    key text NOT NULL,
-    value text NOT NULL,
-    captured_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
---
--- Name: v_skeleton_readiness; Type: VIEW; Schema: ei; Owner: -
---
-
-CREATE VIEW ei.v_skeleton_readiness AS
- WITH roots AS (
-         SELECT n.id,
-            n.org_id,
-            n.key,
-            n.name,
-            d.name AS department
-           FROM (ei.node n
-             LEFT JOIN ei.department d ON ((d.id = n.department_id)))
-          WHERE (n.in_skeleton AND (NOT (EXISTS ( SELECT 1
-                   FROM ei.node_parent p
-                  WHERE (p.child_id = n.id)))))
-        ), kids AS (
-         SELECT r_1.id AS root_id,
-            c.id AS child_id,
-            c.owner_actor_id,
-            c.performed_by
-           FROM ((roots r_1
-             JOIN ei.node_parent p ON ((p.parent_id = r_1.id)))
-             JOIN ei.node c ON ((c.id = p.child_id)))
-        )
- SELECT r.org_id,
-    r.key,
-    r.name AS workflow,
-    r.department,
-    s.key AS item,
-    s.ord,
-    s.label,
-    s.why,
-    s.derived,
-        CASE s.key
-            WHEN 'stages'::text THEN (( SELECT count(*) AS count
-               FROM kids k
-              WHERE (k.root_id = r.id)) >= 2)
-            WHEN 'owners'::text THEN ((( SELECT count(*) AS count
-               FROM kids k
-              WHERE (k.root_id = r.id)) > 0) AND (NOT (EXISTS ( SELECT 1
-               FROM kids k
-              WHERE ((k.root_id = r.id) AND (k.owner_actor_id IS NULL))))))
-            WHEN 'performers'::text THEN ((( SELECT count(*) AS count
-               FROM kids k
-              WHERE (k.root_id = r.id)) > 0) AND (NOT (EXISTS ( SELECT 1
-               FROM kids k
-              WHERE ((k.root_id = r.id) AND (k.performed_by IS NULL))))))
-            WHEN 'assets'::text THEN (EXISTS ( SELECT 1
-               FROM (ei.edge e
-                 JOIN kids k ON ((k.child_id = e.from_node)))
-              WHERE ((k.root_id = r.id) AND (e.asset_id IS NOT NULL))))
-            WHEN 'receivers'::text THEN (( SELECT count(DISTINCT k.owner_actor_id) AS count
-               FROM kids k
-              WHERE ((k.root_id = r.id) AND (k.owner_actor_id IS NOT NULL))) >= 2)
-            ELSE (EXISTS ( SELECT 1
-               FROM ei.workflow_fact f
-              WHERE ((f.node_id = r.id) AND (f.key = s.key) AND (length(TRIM(BOTH FROM f.value)) > 0))))
-        END AS satisfied
-   FROM (roots r
-     CROSS JOIN ei.skeleton_spec s);
-
---
--- Name: v_skeleton_summary; Type: VIEW; Schema: ei; Owner: -
---
-
-CREATE VIEW ei.v_skeleton_summary AS
- SELECT org_id,
-    key,
-    workflow,
-    department,
-    count(*) FILTER (WHERE satisfied) AS ready,
-    count(*) AS total
-   FROM ei.v_skeleton_readiness
-  GROUP BY org_id, key, workflow, department;
-
---
 -- Name: v_stage_readiness; Type: VIEW; Schema: ei; Owner: -
 --
 
@@ -1664,6 +1558,19 @@ CREATE VIEW ei.v_stage_readiness AS
     count(*) FILTER (WHERE (distinct_beliefs > 1)) AS divergent_items
    FROM ei.v_context_gaps g
   GROUP BY org_id, stage, stage_name;
+
+--
+-- Name: workflow_fact; Type: TABLE; Schema: ei; Owner: -
+--
+
+CREATE TABLE ei.workflow_fact (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    org_id uuid NOT NULL,
+    node_id uuid NOT NULL,
+    key text NOT NULL,
+    value text NOT NULL,
+    captured_at timestamp with time zone DEFAULT now() NOT NULL
+);
 
 --
 -- Name: archetype_example archetype_example_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
@@ -1839,13 +1746,6 @@ ALTER TABLE ONLY ei.session_message
 
 ALTER TABLE ONLY ei.session
     ADD CONSTRAINT session_pkey PRIMARY KEY (id);
-
---
--- Name: skeleton_spec skeleton_spec_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
---
-
-ALTER TABLE ONLY ei.skeleton_spec
-    ADD CONSTRAINT skeleton_spec_pkey PRIMARY KEY (key);
 
 --
 -- Name: workflow_fact workflow_fact_node_id_key_key; Type: CONSTRAINT; Schema: ei; Owner: -
@@ -2358,7 +2258,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump complete
 --
 
-\unrestrict k5axghOjzfZpvPT4SS8FoxxwFUeWErgyRoZVLk3g5fr4fHdAjdqtNpFVbLkb58H
+\unrestrict 7hN5B3uSGaWZUFWI42KUUMbYNYFFIMHjdEyBwUhfijqkxxgUuENOzwKbYAelarT
 
 
 -- ── seed rows ────────────────────────────────────────────────────────────────
@@ -2367,7 +2267,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump
 --
 
-\restrict ZJxq40lzRbb5deAagNXDX1jukwawrEFiYY1HsI5H8e5CVIdRmNzMwNRsqjmKdd7
+\restrict 5A9LIbSa9nnjLjdceTT6qio2ltIFqNIEI9jA7XK0kVv68Ei3LVPXLNp9TtMKFGi
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -2425,24 +2325,8 @@ thisisrupture.com
 \.
 
 --
--- Data for Name: skeleton_spec; Type: TABLE DATA; Schema: ei; Owner: -
---
-
-COPY ei.skeleton_spec (key, ord, label, why, derived) FROM stdin;
-boundaries	1	Where does this workflow start and end?	Without boundaries "the pitch process" means something different to everyone, and the scope of the engagement is undefined.	f
-stages	2	What are its stages, in order?	The nodes and the dependencies between them. This is the shape depth interviews attach to.	t
-owners	3	Who is accountable for each stage?	Not who does it — who answers for it. Work with no accountable owner is where standards quietly stop being enforced.	t
-performers	4	Who actually does each stage?	Person, team or AI. Differs from the owner more often than people expect, and the gap is a finding.	t
-assets	5	What travels between the stages?	Named, with format. Format caps the autonomy of any stage consuming it, regardless of how clean the judgement is.	t
-receivers	6	Who receives the work at each handoff?	The receiver holds the standard. This list IS the interview list for the depth phase.	t
-break_point	7	Where does this workflow habitually break?	Points the depth interviews at the stages that matter rather than spreading them evenly.	f
-gates	8	What hard external gates exist, and who holds them?	Regulatory, legal or contractual. Usually held by someone who is never in the room but can veto everything.	f
-outcome	9	What must this workflow produce to count as good?	The outcome it ladders to. Without it, threshold allocation has nothing to hang off.	f
-\.
-
---
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ZJxq40lzRbb5deAagNXDX1jukwawrEFiYY1HsI5H8e5CVIdRmNzMwNRsqjmKdd7
+\unrestrict 5A9LIbSa9nnjLjdceTT6qio2ltIFqNIEI9jA7XK0kVv68Ei3LVPXLNp9TtMKFGi
 
