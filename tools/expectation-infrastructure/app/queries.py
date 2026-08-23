@@ -56,8 +56,12 @@ select jsonb_build_object(
     where x.org_id = %(org)s),
   'gaps', (
     select jsonb_agg(jsonb_build_object('key', g.key, 'rule', g.rule,
-                                        'q', g.question, 'w', g.why)
-             order by g.priority, g.key)
+                                        'q', g.question, 'w', g.why,
+                                        'lev', g.leverage, 'dep', g.dependents,
+                                        'desc', g.descendants, 'con', g.contested,
+                                        'unowned', g.decision_unowned,
+                                        'who', g.who_would_know, 'why_them', g.who_would_know_basis)
+             order by g.leverage desc, g.key, g.rule)
     from ei.v_gaps g where g.org_id = %(org)s),
   'discovery', (select jsonb_agg(to_jsonb(v) - 'org_id' - 'session_id')
                   from ei.v_discovery v where v.org_id = %(org)s),
@@ -72,9 +76,14 @@ def map_json(org_id: str) -> dict:
 
 
 def gaps(org_id: str, limit: int = 12) -> list[dict]:
+    """Ranked by structural leverage — how much rides on the node — rather than by a
+    number typed against each rule. ei.v_gaps carries the components too, so the order
+    can be checked rather than believed."""
     return fetch_all(
-        "select key, rule, question, why, priority from ei.v_gaps "
-        "where org_id = %s order by priority, key limit %s",
+        "select key, node_id, rule, question, why, leverage, dependents, descendants, "
+        "contested, decision_unowned, who_would_know, who_would_know_basis, "
+        "who_would_know_id from ei.v_gaps "
+        "where org_id = %s order by leverage desc, key, rule limit %s",
         (org_id, limit),
     )
 

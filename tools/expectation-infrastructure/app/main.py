@@ -68,7 +68,7 @@ def interview_page(token: str):
 @app.get("/api/invite/{token}")
 def api_invite(token: str):
     inv = fetch_one("""
-        select i.token, i.scope_note, i.revoked, i.session_id,
+        select i.token, i.revoked, i.session_id,
                o.id as org_id, o.name as org_name,
                d.id as department_id, d.name as department,
                a.id as actor_id, a.name as person, a.job_title
@@ -81,6 +81,13 @@ def api_invite(token: str):
         raise HTTPException(404, "This link is no longer active.")
     execute("update ei.invite set opened_at = coalesce(opened_at, now()) where token = %s",
             (token,))
+    # what this link exists to close. Named work rather than named gaps: the subject
+    # never sees the queue, the rule that fired, or the word "gap".
+    inv["scope"] = fetch_all(
+        "select g.node_key, g.rule, g.question, n.name as node_name "
+        "from ei.invite_gap g left join ei.node n on n.id = g.node_id "
+        "where g.token = %s order by g.node_key, g.rule", (token,))
+
     # the part of the map this person is being asked about, so the screener can propose
     # rather than ask them to construct it
     inv["known_work"] = fetch_all(

@@ -133,9 +133,10 @@ async function boot(){
   if(!r.ok){ $("#dead").style.display="block"; $("#hello").textContent="Hello"; return; }
   INV = await r.json();
   $("#hello").textContent = INV.person ? `Hello ${INV.person.split(" ")[0]}` : "Hello";
+  const scopeNames = [...new Set((INV.scope||[]).map(g=>g.node_name).filter(Boolean))];
   $("#scopeline").textContent =
     `${INV.org_name}${INV.department ? " · " + INV.department : ""}`
-    + (INV.scope_note ? ` — ${INV.scope_note}` : "")
+    + (scopeNames.length ? ` — ${scopeNames.join(", ")}` : "")
     + " · about fifteen minutes";
 
   if((INV.known_work||[]).length){
@@ -175,7 +176,8 @@ $("#toInterview").onclick = async () => {
                           systems: null, most_problematic: $("#worst").value || null})});
   $("#screener").style.display = "none";
   $("#panes").style.display = "grid";
-  $("#scope").textContent = INV.scope_note || "Conversation";
+  const names = [...new Set((INV.scope||[]).map(g=>g.node_name).filter(Boolean))];
+  $("#scope").textContent = names.length ? names.join(" · ") : "Conversation";
   await send("");
 };
 

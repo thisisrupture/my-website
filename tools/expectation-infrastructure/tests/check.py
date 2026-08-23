@@ -330,6 +330,183 @@ def f8_unknown(c):
     return out.startswith("ERROR:"), out[:110]
 
 
+# ── G1: the gap queue must rank by structural leverage, not by rule ───────────
+
+def _tender_fixture(c):
+    """A small spine with one contested, unowned node hanging off it, plus one node
+    nothing depends on. Predictable enough that the ordering can be asserted."""
+    c.call("record_node", c.org, c.session, "Tender process", "Win bids", None,
+           "Alex Mercer", None, None, None)
+    for stage, owner in (("Qualification", "Alex Mercer"),
+                         ("Pricing build", None),
+                         ("Submission", "Priya Raman")):
+        c.call("record_node", c.org, c.session, stage, None, None, owner,
+               "Tender process", None, None)
+    # an island: no parent, no edges, nothing riding on it
+    c.call("record_node", c.org, c.session, "Coffee order", None, None,
+           "Priya Raman", None, None, None)
+    c.call("record_edge", c.org, c.session, "Qualification", "Pricing build",
+           "informational", None, "high", None, None)
+    c.call("record_edge", c.org, c.session, "Pricing build", "Submission",
+           "informational", None, "high", None, None)
+    # two people, two incompatible standards, nobody authorised to settle it
+    c.call("record_expectation", c.org, c.session, "Pricing build", "output",
+           "Margin floor of 18%", "Alex Mercer", "high", True, None, True,
+           None, None, None, None)
+    c.call("record_expectation", c.org, c.session, "Pricing build", "output",
+           "Whatever wins the bid", "Priya Raman", "high", True, None, True,
+           None, "Alex Mercer", None, None)
+
+
+@check("G1", "the contested, unowned node with work downstream tops the queue")
+def g1_top(c):
+    _tender_fixture(c)
+    top = c.one("select key, rule, leverage, contested, decision_unowned "
+                "from ei.v_gaps where org_id = %s order by leverage desc, key, rule "
+                "limit 1", c.org)
+    pricing = c.one("select key from ei.node where org_id = %s and name = 'Pricing build'",
+                    c.org)["key"]
+    return (top["key"] == pricing and top["contested"] == 1
+            and top["decision_unowned"]), f"{top}"
+
+
+@check("G1", "a node nothing depends on sinks, however many rules it trips")
+def g1_island(c):
+    _tender_fixture(c)
+    island = c.one("select key from ei.node where org_id = %s and name = 'Coffee order'",
+                   c.org)["key"]
+    rows = c.one("select min(leverage) as lo, max(leverage) as hi from ei.v_gaps "
+                 "where org_id = %s and key = %s", c.org, island)
+    others = c.one("select max(leverage) as hi from ei.v_gaps "
+                   "where org_id = %s and key <> %s", c.org, island)
+    return rows["hi"] == 0 and others["hi"] > 0, f"island {rows['hi']}, best other {others['hi']}"
+
+
+@check("G1", "subtree size counts: the root inherits leverage from what sits beneath it")
+def g1_subtree(c):
+    _tender_fixture(c)
+    row = c.one("select descendants, dependents from ei.v_node_leverage "
+                "where org_id = %s and name = 'Tender process'", c.org)
+    return row["descendants"] == 3, f"{row}"
+
+
+@check("G1", "priority is gone — nothing in the queue carries a guessed number")
+def g1_no_priority(c):
+    cols = [r["column_name"] for r in c.conn.execute(
+        "select column_name from information_schema.columns "
+        "where table_schema='ei' and table_name='v_gaps'").fetchall()]
+    return "priority" not in cols and "leverage" in cols, f"{sorted(cols)}"
+
+
+# ── G2: every gap must name who would know ───────────────────────────────────
+
+@check("G2", "the owner is asked first, and the basis says why them")
+def g2_owner(c):
+    _tender_fixture(c)
+    row = c.one("select who_would_know, who_would_know_basis from ei.v_gaps "
+                "where org_id = %s and key = (select key from ei.node "
+                "where org_id = %s and name = 'Submission') limit 1", c.org, c.org)
+    return (row["who_would_know"] == "Priya Raman"
+            and "answers for" in row["who_would_know_basis"]), f"{row}"
+
+
+@check("G2", "with no owner it falls through to someone who already holds a standard")
+def g2_fallthrough(c):
+    _tender_fixture(c)
+    row = c.one("select who_would_know_basis from ei.v_gaps where org_id = %s "
+                "and key = (select key from ei.node where org_id = %s "
+                "and name = 'Pricing build') limit 1", c.org, c.org)
+    return row["who_would_know_basis"] == "already holds a standard here", f"{row}"
+
+
+@check("G2", "an AI is never who would know")
+def g2_never_ai(c):
+    c.conn.execute("select ei.actor_id(%s,'Claude','ai')", (c.org,))
+    c.call("record_node", c.org, c.session, "Draft the summary", None, "Claude",
+           None, None, None, None)
+    row = c.one("select who_would_know from ei.v_gaps where org_id = %s "
+                "and key = (select key from ei.node where org_id = %s "
+                "and name = 'Draft the summary') limit 1", c.org, c.org)
+    return row["who_would_know"] != "Claude", f"{row}"
+
+
+@check("G2", "a gap nobody can be attributed to says so rather than inventing someone")
+def g2_nobody(c):
+    c.call("record_node", c.org, c.session, "Orphaned step", None, None, None,
+           None, None, None)
+    row = c.one("select who_would_know from ei.v_gaps where org_id = %s "
+                "and key = (select key from ei.node where org_id = %s "
+                "and name = 'Orphaned step') limit 1", c.org, c.org)
+    return row["who_would_know"] is None, f"{row}"
+
+
+# ── G3: an invite must know which gaps it exists to close ────────────────────
+
+@check("G3", "a link scoped to nothing is refused, not created")
+def g3_unscoped(c):
+    r = requests.post(f"{BASE}/api/console/invite", auth=AUTH, json={
+        "org_id": str(c.org), "person_name": "Priya Raman", "gaps": []})
+    n = c.one("select count(*) as n from ei.invite where org_id = %s", c.org)["n"]
+    return r.status_code == 400 and n == 0, f"{r.status_code} {r.text[:90]}"
+
+
+@check("G3", "the gaps a link was sent to close are recorded against it")
+def g3_scoped(c):
+    _tender_fixture(c)
+    gaps = c.conn.execute(
+        "select key, rule from ei.v_gaps where org_id = %s "
+        "order by leverage desc, key, rule limit 2", (c.org,)).fetchall()
+    r = requests.post(f"{BASE}/api/console/invite", auth=AUTH, json={
+        "org_id": str(c.org), "person_name": "Priya Raman",
+        "gaps": [{"key": g["key"], "rule": g["rule"]} for g in gaps]})
+    token = r.json()["token"]
+    scope = c.one("select gaps, still_open from ei.v_invite_scope where token = %s", token)
+    return scope["gaps"] == 2 and scope["still_open"] == 2, f"{scope}"
+
+
+@check("G3", "the question travels with the link, so a later graph change cannot rewrite it")
+def g3_frozen(c):
+    _tender_fixture(c)
+    g = c.one("select key, rule, question from ei.v_gaps where org_id = %s "
+              "and rule = 'no_owner' limit 1", c.org)
+    r = requests.post(f"{BASE}/api/console/invite", auth=AUTH, json={
+        "org_id": str(c.org), "person_name": "Priya Raman",
+        "gaps": [{"key": g["key"], "rule": g["rule"]}]})
+    token = r.json()["token"]
+    # close the gap underneath the link
+    c.call("record_node", c.org, c.session, "Pricing build", None, None,
+           "Alex Mercer", None, None, None)
+    still = c.one("select count(*) as n from ei.v_gaps where org_id = %s "
+                  "and key = %s and rule = 'no_owner'", c.org, g["key"])["n"]
+    kept = c.one("select question from ei.invite_gap where token = %s", token)
+    return still == 0 and kept["question"] == g["question"], (
+        f"queue now {still}, link still asks: {kept['question'][:50]}…")
+
+
+# ── G4: a hand correction must never read as evidence ────────────────────────
+
+@check("G4", "a correction lands as a note, stamped with who made it")
+def g4_note(c):
+    _tender_fixture(c)
+    node = c.one("select id from ei.node where org_id = %s and name = 'Pricing build'",
+                 c.org)
+    r = requests.post(f"{BASE}/api/console/correction?who=Kristian", auth=AUTH, json={
+        "org_id": str(c.org), "target_type": "node", "target_id": str(node["id"]),
+        "note": "They call this the cost model, not the pricing build."})
+    row = c.one("select source_type, captured_by, is_hand_correction, about "
+                "from ei.v_sources where id = %s", r.json()["evidence_id"])
+    return (row["source_type"] == "note" and row["captured_by"] == "Kristian"
+            and row["is_hand_correction"]), f"{row}"
+
+
+@check("G4", "what an interview captured is not a correction")
+def g4_not_note(c):
+    _tender_fixture(c)
+    row = c.one("select count(*) as n from ei.v_sources where org_id = %s "
+                "and is_hand_correction", c.org)
+    return row["n"] == 0, f"{row['n']} corrections before anyone made one"
+
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 def main():

@@ -30,12 +30,19 @@ def require_console(creds: HTTPBasicCredentials = Depends(_basic)) -> str:
     return creds.username
 
 
+class GapRef(BaseModel):
+    """A gap has no row of its own — ei.v_gaps is computed — so its identity is the
+    node it sits on and the rule that fired."""
+    key: str
+    rule: str
+
+
 class NewInvite(BaseModel):
     org_id: str
     person_name: str
     job_title: str | None = None
     department_id: str | None = None
-    scope_note: str | None = None
+    gaps: list[GapRef] = []
 
 
 @router.get("/clients")
@@ -102,17 +109,21 @@ def client(org_id: str, _=Depends(require_console)):
         "depth": fetch_all(
             "select * from ei.v_depth_by_scope where org_id = %s order by scope", (org_id,)),
         "gaps": fetch_all(
-            "select key, rule, question, why, priority from ei.v_gaps "
-            "where org_id = %s order by priority, key limit 30", (org_id,)),
+            "select key, node_id, rule, question, why, leverage, dependents, "
+            "descendants, contested, decision_unowned, who_would_know, "
+            "who_would_know_basis, who_would_know_id from ei.v_gaps "
+            "where org_id = %s order by leverage desc, key, rule limit 60", (org_id,)),
         "discovery": fetch_all(
             "select session_id, conducted_at, subject, question_count, new_nodes, "
             "new_expectations, non_archetype_expectations, calibration_result "
             "from ei.v_discovery where org_id = %s", (org_id,)),
         "invites": fetch_all(
-            "select i.token, i.scope_note, i.created_at, i.opened_at, "
-            "i.completed_at, i.revoked, a.name as person, d.name as department "
+            "select i.token, i.created_at, i.opened_at, "
+            "i.completed_at, i.revoked, a.name as person, d.name as department, "
+            "s.gaps, s.still_open, s.questions "
             "from ei.invite i left join ei.actor a on a.id = i.actor_id "
             "left join ei.department d on d.id = i.department_id "
+            "left join ei.v_invite_scope s on s.token = i.token "
             "where i.org_id = %s order by i.created_at desc", (org_id,)),
     }
 
@@ -140,11 +151,98 @@ def create_invite(body: NewInvite, _=Depends(require_console)):
 
     token = secrets.token_urlsafe(16)
     execute(
-        "insert into ei.invite (token, org_id, department_id, actor_id, scope_note) "
-        "values (%s,%s,%s,%s,%s)",
-        (token, body.org_id, body.department_id, actor_id, body.scope_note),
+        "insert into ei.invite (token, org_id, department_id, actor_id) "
+        "values (%s,%s,%s,%s)",
+        (token, body.org_id, body.department_id, actor_id),
     )
-    return {"token": token, "path": f"/i/{token}"}
+
+    # The question text is copied out of the queue as it stands now, rather than looked
+    # up when the link is opened. The graph moves; a person who opens this on Thursday
+    # should be asked what they were sent to answer on Monday.
+    scoped = 0
+    for g in body.gaps:
+        row = fetch_one(
+            "select node_id, question, why from ei.v_gaps "
+            "where org_id = %s and key = %s and rule = %s limit 1",
+            (body.org_id, g.key, g.rule))
+        if not row:
+            continue          # the gap closed between loading the page and sending
+        execute(
+            "insert into ei.invite_gap (token, node_id, node_key, rule, question, why) "
+            "values (%s,%s,%s,%s,%s,%s) on conflict do nothing",
+            (token, row["node_id"], g.key, g.rule, row["question"], row["why"]))
+        scoped += 1
+
+    if not scoped:
+        # An unscoped link is the old behaviour wearing new clothes: a general
+        # conversation that wanders, produces recognisable-sounding standards and
+        # closes nothing. Refuse it rather than create it.
+        execute("delete from ei.invite where token = %s", (token,))
+        raise HTTPException(400, "point the link at at least one open gap — an "
+                                 "interview scoped to nothing closes nothing")
+
+    return {"token": token, "path": f"/i/{token}", "gaps": scoped}
+
+
+@router.get("/client/{org_id}/sources")
+def sources(org_id: str, node_id: str | None = None, limit: int = 300,
+            _=Depends(require_console)):
+    """Every row's evidence. A hand correction shows as a hand correction — that is the
+    whole reason this exists."""
+    return fetch_all(
+        "select id, target_type, about, source_type, source_label, source_ref, "
+        "source_date, excerpt, captured_at, captured_by, session_id, session_date, "
+        "session_subject, is_hand_correction, node_id from ei.v_sources "
+        "where org_id = %s and (%s::uuid is null or node_id = %s::uuid) "
+        "order by captured_at desc limit %s",
+        (org_id, node_id, node_id, limit),
+    )
+
+
+class Correction(BaseModel):
+    """A judgement of Kristian's, written into the graph by hand.
+
+    It goes in as evidence with source_type 'note' and captured_by set, which is what
+    makes it visible in Sources as a correction rather than as something a client said.
+    No new column, and no way to smuggle a decision in as a finding."""
+    org_id: str
+    target_type: str
+    target_id: str
+    note: str
+
+
+@router.post("/correction")
+def record_correction(body: Correction, who: str, _=Depends(require_console)):
+    if body.target_type not in ("node", "expectation", "edge", "asset", "actor",
+                                "context"):
+        raise HTTPException(400, "unknown target type")
+    row = fetch_one(
+        "select ei.attach_evidence(%s,%s,%s,'note',null,'hand correction',%s,"
+        "current_date,%s,null) as id",
+        (body.org_id, body.target_type, body.target_id, body.note, who))
+    return {"evidence_id": (row or {}).get("id")}
+
+
+@router.post("/questions")
+def question_list(body: NewInvite, _=Depends(require_console)):
+    """The other route out of the queue: a list of questions to take into a conversation
+    run by a person, rather than a link to one run by the agent.
+
+    Nothing is written. The transcript is what closes the gaps, on the next skill run,
+    and pretending otherwise here would put a session in the record that never happened.
+    """
+    out = []
+    for g in body.gaps:
+        row = fetch_one(
+            "select key, rule, question, why, who_would_know, who_would_know_basis, "
+            "leverage, dependents, contested from ei.v_gaps "
+            "where org_id = %s and key = %s and rule = %s limit 1",
+            (body.org_id, g.key, g.rule))
+        if row:
+            out.append(row)
+    if not out:
+        raise HTTPException(400, "none of those gaps are still open")
+    return {"person": body.person_name, "questions": out}
 
 
 @router.post("/invite/{token}/revoke")

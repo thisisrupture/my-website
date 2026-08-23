@@ -19,6 +19,9 @@ They are recorded there too — this folder is the readable copy.
 | 2026-08-23 | `ei_evidence_one_per_source_f6` | unique index: re-asserting the same fact is not a second piece of evidence |
 | 2026-08-23 | `ei_stage_and_section_f7` | `context_spec.section` split out of `stage_name`, so one row per stage |
 | 2026-08-23 | `ei_remove_audit_mode` | the audit script and skeleton mode go: `skeleton_spec`, `node.in_skeleton`, both skeleton views, `mode` on `session` and `invite` |
+| 2026-08-23 | `ei_gaps_by_leverage` | `v_node_leverage`, `who_would_know`; `v_gaps` loses `priority` and ranks on structure |
+| 2026-08-23 | `ei_invite_scoped_to_gaps` | `invite_gap`, `v_invite_scope`; `invite.scope_note` goes |
+| 2026-08-23 | `ei_sources` | `v_sources` — every row's evidence, with hand corrections visible as corrections |
 
 ## Running the app without Supabase
 
@@ -30,7 +33,7 @@ exercised end to end:
 initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
 createdb eitest && psql -d eitest -f db/schema.sql
 DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
-python3 tests/check.py          # 20 checks over the write path, seconds, no API calls
+python3 tests/check.py          # 35 checks over the write path, seconds, no API calls
 ```
 
 Regenerate `schema.sql` with `./dump_schema.sh` after applying a migration. Quote
@@ -55,6 +58,22 @@ So the rules moved down to where neither caller can route around them:
 - one person is one row, whichever form of their name arrives first
 
 `app/writers.py` is now one function call per tool and nothing else.
+
+## Why the queue ranks itself
+
+`ei.v_gaps` used to carry a priority per rule — 10 for a missing root fit, 50 for a
+single holder — which meant the order of the queue was an opinion typed once and applied
+identically to a node nothing depends on and a node the whole business runs through.
+
+The graph already knows how many things depend on a node, how much sits beneath it,
+whether the expectations there are contested and whether anyone owns the decision.
+`ei.v_node_leverage` exposes each of those as its own column and `ei.v_gaps` ranks on
+their sum, so an order can be decomposed and argued with rather than taken on trust.
+
+`ei.who_would_know` answers the other half. A gap nobody can be attributed to is not
+actionable, and everything needed to name a person — the owner, the performer, holders on
+adjacent nodes, the department lead — was already in the graph and simply not joined up.
+It returns nothing when nothing in the graph would know, which is itself the finding.
 
 ## Org identity
 

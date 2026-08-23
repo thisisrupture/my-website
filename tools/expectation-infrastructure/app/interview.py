@@ -312,7 +312,8 @@ def _context(org_id: str) -> str:
         (org_id,),
     )
     gaps = fetch_all(
-        "select key, rule, question from ei.v_gaps where org_id = %s order by priority limit 8",
+        "select key, rule, question from ei.v_gaps where org_id = %s "
+        "order by leverage desc, key, rule limit 8",
         (org_id,),
     )
     setup_open = fetch_all(

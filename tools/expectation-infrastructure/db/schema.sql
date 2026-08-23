@@ -14,7 +14,7 @@ set check_function_bodies = false;
 -- PostgreSQL database dump
 --
 
-\restrict 7hN5B3uSGaWZUFWI42KUUMbYNYFFIMHjdEyBwUhfijqkxxgUuENOzwKbYAelarT
+\restrict yxivwFoMMS7whcybMtNE3uJVjuG8ZxazaKkUhFIbaLpU2nmYxkPViccEfRcTYs2
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -901,6 +901,79 @@ begin
 end $$;
 
 --
+-- Name: who_would_know(uuid); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.who_would_know(p_node uuid) RETURNS TABLE(actor_id uuid, actor_name text, basis text)
+    LANGUAGE sql STABLE
+    AS $$
+  with candidate as (
+    -- 1. accountability first. The person who answers for the work holds the standard
+    --    whether or not they have ever articulated it.
+    select 1 as rank, a.id, a.name, 'answers for this work'::text as basis
+      from ei.node n join ei.actor a on a.id = n.owner_actor_id
+     where n.id = p_node
+
+    union all
+    -- 2. somebody has already said something about this node. They will say more.
+    select 2, a.id, a.name, 'already holds a standard here'
+      from ei.expectation e join ei.actor a on a.id = e.held_by
+     where e.node_id = p_node and e.valid_to is null
+
+    union all
+    -- 3. the person who does it. Weaker than the receiver, but they know the work.
+    select 3, a.id, a.name, 'does this work'
+      from ei.node n join ei.actor a on a.id = n.performed_by
+     where n.id = p_node
+
+    union all
+    -- 4. a holder on either side of a dependency. They accept or supply what moves
+    --    across the edge, so they can say what would make it unusable.
+    select 4, a.id, a.name, 'holds a standard on work either side of this'
+      from ei.edge x
+      join ei.expectation e
+        on e.node_id = case when x.from_node = p_node then x.to_node else x.from_node end
+      join ei.actor a on a.id = e.held_by
+     where (x.from_node = p_node or x.to_node = p_node) and e.valid_to is null
+
+    union all
+    -- 5. the owner of the work this sits inside. Fit and threshold come from up here.
+    select 5, a.id, a.name, 'answers for the work this sits inside'
+      from ei.node_parent p
+      join ei.node pn on pn.id = p.parent_id
+      join ei.actor a on a.id = pn.owner_actor_id
+     where p.child_id = p_node
+
+    union all
+    -- 6. last resort: the department lead. They may not know, but they know who does.
+    select 6, a.id, a.name, 'leads the department this sits in'
+      from ei.node n
+      join ei.department d on d.id = n.department_id
+      join ei.actor a on a.id = d.led_by
+     where n.id = p_node
+  )
+  select c.id, c.name, c.basis
+    from candidate c
+    join ei.actor a on a.id = c.id
+   -- an AI never holds a standard, and an external party is recorded but never placed
+   -- in the client's structure — neither can be sent an interview link
+   where a.actor_kind <> 'ai' and not a.is_external
+   -- rank first, then the more senior of two equals, then the name. A tie broken at
+   -- random would put a different person on the same gap each time the page loaded.
+   order by c.rank,
+            array_position(array['exec','lead','senior','mid','junior'], a.seniority)
+              nulls last,
+            c.name
+   limit 1;
+$$;
+
+--
+-- Name: FUNCTION who_would_know(p_node uuid); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.who_would_know(p_node uuid) IS 'The one person most likely to be able to close a gap at this node, and why them. A gap that cannot be attributed to a person is not actionable, and the fact that this returns nothing is itself the finding.';
+
+--
 -- Name: actor; Type: TABLE; Schema: ei; Owner: -
 --
 
@@ -1137,13 +1210,32 @@ CREATE TABLE ei.invite (
     org_id uuid NOT NULL,
     department_id uuid,
     actor_id uuid,
-    scope_note text,
     session_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     opened_at timestamp with time zone,
     completed_at timestamp with time zone,
     revoked boolean DEFAULT false NOT NULL
 );
+
+--
+-- Name: invite_gap; Type: TABLE; Schema: ei; Owner: -
+--
+
+CREATE TABLE ei.invite_gap (
+    token text NOT NULL,
+    node_id uuid,
+    node_key text NOT NULL,
+    rule text NOT NULL,
+    question text NOT NULL,
+    why text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE invite_gap; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON TABLE ei.invite_gap IS 'The gaps an invite exists to close. A scoped interview that cannot say which gaps it is scoped to is not scoped.';
 
 --
 -- Name: node; Type: TABLE; Schema: ei; Owner: -
@@ -1442,106 +1534,284 @@ CREATE VIEW ei.v_expectation AS
   WHERE (e.valid_to IS NULL);
 
 --
+-- Name: v_node_leverage; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_node_leverage AS
+ WITH RECURSIVE downstream(root, node) AS (
+         SELECT x.from_node,
+            x.to_node
+           FROM ei.edge x
+        UNION
+         SELECT d.root,
+            x.to_node
+           FROM (downstream d
+             JOIN ei.edge x ON ((x.from_node = d.node)))
+        ), subtree(root, node) AS (
+         SELECT p.parent_id,
+            p.child_id
+           FROM ei.node_parent p
+        UNION
+         SELECT s.root,
+            p.child_id
+           FROM (subtree s
+             JOIN ei.node_parent p ON ((p.parent_id = s.node)))
+        )
+ SELECT n.id AS node_id,
+    n.org_id,
+    n.key,
+    n.name,
+    (( SELECT count(*) AS count
+           FROM downstream d
+          WHERE (d.root = n.id)))::integer AS dependents,
+    (( SELECT count(*) AS count
+           FROM subtree s
+          WHERE (s.root = n.id)))::integer AS descendants,
+    (c.contested)::integer AS contested,
+    (c.holders)::integer AS holders,
+    (n.owner_actor_id IS NULL) AS no_owner,
+    ((c.contested > 0) AND (NOT (EXISTS ( SELECT 1
+           FROM ei.edge x
+          WHERE ((x.to_node = n.id) AND (x.edge_type = 'authorising'::text)))))) AS decision_unowned,
+    ((((( SELECT count(*) AS count
+           FROM downstream d
+          WHERE (d.root = n.id)) + ( SELECT count(*) AS count
+           FROM subtree s
+          WHERE (s.root = n.id))) +
+        CASE
+            WHEN (c.contested > 0) THEN 3
+            ELSE 0
+        END) +
+        CASE
+            WHEN ((c.contested > 0) AND (NOT (EXISTS ( SELECT 1
+               FROM ei.edge x
+              WHERE ((x.to_node = n.id) AND (x.edge_type = 'authorising'::text)))))) THEN 3
+            ELSE 0
+        END))::integer AS leverage
+   FROM (ei.node n
+     JOIN ei.v_coverage c ON ((c.node_id = n.id)));
+
+--
+-- Name: VIEW v_node_leverage; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_node_leverage IS 'How much rides on each node: dependency reach, subtree size, contest and ownership. The components are separate columns on purpose — a rank you cannot decompose is a rank you cannot argue with.';
+
+--
 -- Name: v_gaps; Type: VIEW; Schema: ei; Owner: -
 --
 
 CREATE VIEW ei.v_gaps AS
- SELECT c.org_id,
-    c.key,
-    'root_fit_missing'::text AS rule,
-    10 AS priority,
-    (('What ambition does "'::text || c.name) || '" ladder to, and what would make it the wrong one?'::text) AS question,
-    'The root''s fit field is where ambition is stated. Without it nothing below inherits a constraint.'::text AS why
-   FROM ei.v_coverage c
-  WHERE (c.is_root AND (NOT c.has_fit))
-UNION ALL
- SELECT c.org_id,
-    c.key,
-    'no_expectations'::text AS rule,
-    20 AS priority,
-    (('Who accepts "'::text || c.name) || '", and what would make them send it back?'::text) AS question,
-    'No expectations and no holder. A node nobody can reject at is structure, not a node — or a real gap.'::text AS why
-   FROM ei.v_coverage c
-  WHERE ((c.expectations = 0) AND (NOT c.is_root))
-UNION ALL
- SELECT c.org_id,
-    c.key,
-    'no_threshold'::text AS rule,
-    30 AS priority,
-    (('How badly would it hurt if "'::text || c.name) || '" were done adequately rather than well?'::text) AS question,
-    'No threshold captured. Without relative ranking there is no effort allocation.'::text AS why
-   FROM ei.v_coverage c
-  WHERE ((c.expectations > 0) AND (NOT c.has_threshold))
-UNION ALL
- SELECT c.org_id,
-    c.key,
-    'contested_unowned'::text AS rule,
-    5 AS priority,
-    (('Who is actually allowed to settle the disagreement at "'::text || c.name) || '"?'::text) AS question,
-    'A contested expectation with no authorising edge. Nobody holds the decision, so it defaults to whoever is busiest.'::text AS why
-   FROM ei.v_coverage c
-  WHERE ((c.contested > 0) AND (NOT (EXISTS ( SELECT 1
-           FROM ei.edge x
-          WHERE ((x.to_node = c.node_id) AND (x.edge_type = 'authorising'::text))))))
-UNION ALL
- SELECT e.org_id,
-    n.key,
-    'not_testable'::text AS rule,
-    40 AS priority,
-    (('What exactly must be true for "'::text || "left"(e.statement, 60)) || '…" to be met?'::text) AS question,
-    'Stated but not testable, so not enforceable and not buildable against.'::text AS why
-   FROM (ei.expectation e
-     JOIN ei.node n ON ((n.id = e.node_id)))
-  WHERE ((e.testable IS FALSE) AND (e.valid_to IS NULL))
-UNION ALL
- SELECT c.org_id,
-    c.key,
-    'single_holder'::text AS rule,
-    50 AS priority,
-    (('Who else holds a view on "'::text || c.name) || '" — and where would they disagree?'::text) AS question,
-    'One holder gives a plausible map; two or more give a confident one, plus the contested pairs.'::text AS why
-   FROM ei.v_coverage c
-  WHERE ((c.expectations > 0) AND (c.holders <= 1))
-UNION ALL
- SELECT c.org_id,
-    c.key,
-    'unstructured_input'::text AS rule,
-    60 AS priority,
-    (('Could "'::text || a.name) || '" be supplied in a structured form instead?'::text) AS question,
-    'An unstructured input caps this node''s autonomy however clean the judgement is. The fix is procurement, not AI.'::text AS why
-   FROM ((ei.v_coverage c
-     JOIN ei.edge x ON ((x.to_node = c.node_id)))
-     JOIN ei.asset a ON ((a.id = x.asset_id)))
-  WHERE (a.format = 'unstructured'::text)
-UNION ALL
- SELECT a.org_id,
-    '—'::text AS key,
-    'orphan_asset'::text AS rule,
-    45 AS priority,
-    (('Which step actually consumes "'::text || a.name) || '", and what makes one unusable?'::text) AS question,
-    'The asset is recorded but flows along no edge, so nothing downstream can be scoped to it.'::text AS why
-   FROM ei.asset a
-  WHERE (NOT (EXISTS ( SELECT 1
-           FROM ei.edge x
-          WHERE (x.asset_id = a.id))))
-UNION ALL
- SELECT c.org_id,
-    c.key,
-    'no_owner'::text AS rule,
-    15 AS priority,
-    (('Who is accountable for "'::text || c.name) || '" — not who does it, who answers for it?'::text) AS question,
-    'No owning actor. Work with no accountable owner is where standards quietly stop being enforced.'::text AS why
-   FROM ei.v_coverage c
-  WHERE ((c.owner IS NULL) AND (c.expectations > 0))
-UNION ALL
- SELECT c.org_id,
-    c.key,
-    'single_department'::text AS rule,
-    55 AS priority,
-    (('Does anyone outside that team hold a view on "'::text || c.name) || '"?'::text) AS question,
-    'Every expectation here comes from one department. A cross-functional node mapped from one side produces a partial standard.'::text AS why
-   FROM ei.v_coverage c
-  WHERE ((c.expectations > 1) AND (c.holder_departments <= 1));
+ WITH rule AS (
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'root_fit_missing'::text AS rule,
+            (('What ambition does "'::text || c.name) || '" ladder to, and what would make it the wrong one?'::text) AS question,
+            'The root''s fit field is where ambition is stated. Without it nothing below inherits a constraint.'::text AS why
+           FROM ei.v_coverage c
+          WHERE (c.is_root AND (NOT c.has_fit))
+        UNION ALL
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'no_expectations'::text,
+            (('Who accepts "'::text || c.name) || '", and what would make them send it back?'::text),
+            'No expectations and no holder. A node nobody can reject at is structure, not a node — or a real gap.'::text
+           FROM ei.v_coverage c
+          WHERE ((c.expectations = 0) AND (NOT c.is_root))
+        UNION ALL
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'no_threshold'::text,
+            (('How badly would it hurt if "'::text || c.name) || '" were done adequately rather than well?'::text),
+            'No threshold captured. Without relative ranking there is no effort allocation.'::text
+           FROM ei.v_coverage c
+          WHERE ((c.expectations > 0) AND (NOT c.has_threshold))
+        UNION ALL
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'contested_unowned'::text,
+            (('Who is actually allowed to settle the disagreement at "'::text || c.name) || '"?'::text),
+            'A contested expectation with no authorising edge. Nobody holds the decision, so it defaults to whoever is busiest.'::text
+           FROM ei.v_coverage c
+          WHERE ((c.contested > 0) AND (NOT (EXISTS ( SELECT 1
+                   FROM ei.edge x
+                  WHERE ((x.to_node = c.node_id) AND (x.edge_type = 'authorising'::text))))))
+        UNION ALL
+         SELECT e.org_id,
+            n.id,
+            n.key,
+            'not_testable'::text,
+            (('What exactly must be true for "'::text || "left"(e.statement, 60)) || '…" to be met?'::text),
+            'Stated but not testable, so not enforceable and not buildable against.'::text
+           FROM (ei.expectation e
+             JOIN ei.node n ON ((n.id = e.node_id)))
+          WHERE ((e.testable IS FALSE) AND (e.valid_to IS NULL))
+        UNION ALL
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'single_holder'::text,
+            (('Who else holds a view on "'::text || c.name) || '" — and where would they disagree?'::text),
+            'One holder gives a plausible map; two or more give a confident one, plus the contested pairs.'::text
+           FROM ei.v_coverage c
+          WHERE ((c.expectations > 0) AND (c.holders <= 1))
+        UNION ALL
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'unstructured_input'::text,
+            (('Could "'::text || a.name) || '" be supplied in a structured form instead?'::text),
+            'An unstructured input caps this node''s autonomy however clean the judgement is. The fix is procurement, not AI.'::text
+           FROM ((ei.v_coverage c
+             JOIN ei.edge x ON ((x.to_node = c.node_id)))
+             JOIN ei.asset a ON ((a.id = x.asset_id)))
+          WHERE (a.format = 'unstructured'::text)
+        UNION ALL
+         SELECT a.org_id,
+            NULL::uuid AS uuid,
+            '—'::text,
+            'orphan_asset'::text,
+            (('Which step actually consumes "'::text || a.name) || '", and what makes one unusable?'::text),
+            'The asset is recorded but flows along no edge, so nothing downstream can be scoped to it.'::text
+           FROM ei.asset a
+          WHERE (NOT (EXISTS ( SELECT 1
+                   FROM ei.edge x
+                  WHERE (x.asset_id = a.id))))
+        UNION ALL
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'no_owner'::text,
+            (('Who is accountable for "'::text || c.name) || '" — not who does it, who answers for it?'::text),
+            'No owning actor. Work with no accountable owner is where standards quietly stop being enforced.'::text
+           FROM ei.v_coverage c
+          WHERE ((c.owner IS NULL) AND (c.expectations > 0))
+        UNION ALL
+         SELECT c.org_id,
+            c.node_id,
+            c.key,
+            'single_department'::text,
+            (('Does anyone outside that team hold a view on "'::text || c.name) || '"?'::text),
+            'Every expectation here comes from one department. A cross-functional node mapped from one side produces a partial standard.'::text
+           FROM ei.v_coverage c
+          WHERE ((c.expectations > 1) AND (c.holder_departments <= 1))
+        )
+ SELECT r.org_id,
+    r.key,
+    r.node_id,
+    r.rule,
+    r.question,
+    r.why,
+    COALESCE(l.dependents, 0) AS dependents,
+    COALESCE(l.descendants, 0) AS descendants,
+    COALESCE(l.contested, 0) AS contested,
+    COALESCE(l.decision_unowned, false) AS decision_unowned,
+    COALESCE(l.leverage, 0) AS leverage,
+    w.actor_id AS who_would_know_id,
+    w.actor_name AS who_would_know,
+    w.basis AS who_would_know_basis
+   FROM ((rule r
+     LEFT JOIN ei.v_node_leverage l ON ((l.node_id = r.node_id)))
+     LEFT JOIN LATERAL ei.who_would_know(r.node_id) w(actor_id, actor_name, basis) ON (true));
+
+--
+-- Name: VIEW v_gaps; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_gaps IS 'What is not known that matters, ranked by structural leverage rather than by a priority somebody guessed, and each row naming who would know. Order by leverage desc; the components are there so the order can be checked.';
+
+--
+-- Name: v_invite_scope; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_invite_scope AS
+ SELECT i.token,
+    i.org_id,
+    (count(g.*))::integer AS gaps,
+    (count(*) FILTER (WHERE (open_now.hit IS NOT NULL)))::integer AS still_open,
+    array_agg(g.question ORDER BY g.node_key, g.rule) FILTER (WHERE (g.question IS NOT NULL)) AS questions,
+    array_agg(DISTINCT g.node_key) AS nodes
+   FROM ((ei.invite i
+     LEFT JOIN ei.invite_gap g ON ((g.token = i.token)))
+     LEFT JOIN LATERAL ( SELECT 1 AS hit
+           FROM ei.v_gaps v
+          WHERE ((v.org_id = i.org_id) AND (v.key = g.node_key) AND (v.rule = g.rule))
+         LIMIT 1) open_now ON (true))
+  GROUP BY i.token, i.org_id;
+
+--
+-- Name: VIEW v_invite_scope; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_invite_scope IS 'How many gaps a link was sent to close and how many are still in the queue. This is the only honest answer to "did that interview work".';
+
+--
+-- Name: v_sources; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_sources AS
+ SELECT e.id,
+    e.org_id,
+    e.target_type,
+    e.target_id,
+    e.source_type,
+    e.source_label,
+    e.source_ref,
+    e.source_date,
+    e.excerpt,
+    e.captured_at,
+    e.captured_by,
+    e.session_id,
+    s.conducted_at AS session_date,
+    sub.name AS session_subject,
+    ((e.source_type = 'note'::text) AND (e.captured_by IS NOT NULL)) AS is_hand_correction,
+        CASE e.target_type
+            WHEN 'node'::text THEN ( SELECT n.name
+               FROM ei.node n
+              WHERE (n.id = e.target_id))
+            WHEN 'expectation'::text THEN ( SELECT (COALESCE((a.name || ' — '::text), ''::text) || "left"(x.statement, 90))
+               FROM (ei.expectation x
+                 LEFT JOIN ei.actor a ON ((a.id = x.held_by)))
+              WHERE (x.id = e.target_id))
+            WHEN 'asset'::text THEN ( SELECT a.name
+               FROM ei.asset a
+              WHERE (a.id = e.target_id))
+            WHEN 'actor'::text THEN ( SELECT a.name
+               FROM ei.actor a
+              WHERE (a.id = e.target_id))
+            WHEN 'edge'::text THEN ( SELECT ((f.name || ' → '::text) || t.name)
+               FROM ((ei.edge x
+                 JOIN ei.node f ON ((f.id = x.from_node)))
+                 JOIN ei.node t ON ((t.id = x.to_node)))
+              WHERE (x.id = e.target_id))
+            WHEN 'context'::text THEN ( SELECT c.key
+               FROM ei.org_context c
+              WHERE (c.id = e.target_id))
+            ELSE NULL::text
+        END AS about,
+        CASE e.target_type
+            WHEN 'node'::text THEN e.target_id
+            WHEN 'expectation'::text THEN ( SELECT x.node_id
+               FROM ei.expectation x
+              WHERE (x.id = e.target_id))
+            WHEN 'edge'::text THEN ( SELECT x.to_node
+               FROM ei.edge x
+              WHERE (x.id = e.target_id))
+            ELSE NULL::uuid
+        END AS node_id
+   FROM ((ei.evidence e
+     LEFT JOIN ei.session s ON ((s.id = e.session_id)))
+     LEFT JOIN ei.actor sub ON ((sub.id = s.subject_role)));
+
+--
+-- Name: VIEW v_sources; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_sources IS 'Every row''s evidence: who said it, in which session or document, and whether it is evidence at all or a hand correction. A correction shows as exactly that, which is what keeps the difference between what the client said and what we decided honest.';
 
 --
 -- Name: v_stage_readiness; Type: VIEW; Schema: ei; Owner: -
@@ -1669,6 +1939,13 @@ ALTER TABLE ONLY ei.framework
 
 ALTER TABLE ONLY ei.house_domain
     ADD CONSTRAINT house_domain_pkey PRIMARY KEY (domain);
+
+--
+-- Name: invite_gap invite_gap_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.invite_gap
+    ADD CONSTRAINT invite_gap_pkey PRIMARY KEY (token, node_key, rule);
 
 --
 -- Name: invite invite_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
@@ -1815,6 +2092,12 @@ CREATE INDEX expectation_node_id_idx ON ei.expectation USING btree (node_id);
 --
 
 CREATE INDEX expectation_org_id_kind_idx ON ei.expectation USING btree (org_id, kind);
+
+--
+-- Name: invite_gap_node_idx; Type: INDEX; Schema: ei; Owner: -
+--
+
+CREATE INDEX invite_gap_node_idx ON ei.invite_gap USING btree (node_id);
 
 --
 -- Name: invite_org_id_idx; Type: INDEX; Schema: ei; Owner: -
@@ -2101,6 +2384,20 @@ ALTER TABLE ONLY ei.invite
     ADD CONSTRAINT invite_department_id_fkey FOREIGN KEY (department_id) REFERENCES ei.department(id) ON DELETE SET NULL;
 
 --
+-- Name: invite_gap invite_gap_node_id_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.invite_gap
+    ADD CONSTRAINT invite_gap_node_id_fkey FOREIGN KEY (node_id) REFERENCES ei.node(id) ON DELETE SET NULL;
+
+--
+-- Name: invite_gap invite_gap_token_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.invite_gap
+    ADD CONSTRAINT invite_gap_token_fkey FOREIGN KEY (token) REFERENCES ei.invite(token) ON DELETE CASCADE;
+
+--
 -- Name: invite invite_org_id_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
 --
 
@@ -2258,7 +2555,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 7hN5B3uSGaWZUFWI42KUUMbYNYFFIMHjdEyBwUhfijqkxxgUuENOzwKbYAelarT
+\unrestrict yxivwFoMMS7whcybMtNE3uJVjuG8ZxazaKkUhFIbaLpU2nmYxkPViccEfRcTYs2
 
 
 -- ── seed rows ────────────────────────────────────────────────────────────────
@@ -2267,7 +2564,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump
 --
 
-\restrict 5A9LIbSa9nnjLjdceTT6qio2ltIFqNIEI9jA7XK0kVv68Ei3LVPXLNp9TtMKFGi
+\restrict 27tfFfDyLdOIth0a5Px7DR7ndpTKqIFufHLf1BBltE4of7JEpUaRNgdXK5sSKn9
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -2328,5 +2625,5 @@ thisisrupture.com
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 5A9LIbSa9nnjLjdceTT6qio2ltIFqNIEI9jA7XK0kVv68Ei3LVPXLNp9TtMKFGi
+\unrestrict 27tfFfDyLdOIth0a5Px7DR7ndpTKqIFufHLf1BBltE4of7JEpUaRNgdXK5sSKn9
 
