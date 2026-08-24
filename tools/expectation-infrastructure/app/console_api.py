@@ -62,8 +62,8 @@ def clients(_=Depends(require_console)):
 
 @router.get("/client/{org_id}")
 def client(org_id: str, _=Depends(require_console)):
-    org = fetch_one("select id, name, sector, ambition, isolation from ei.org where id = %s",
-                    (org_id,))
+    org = fetch_one("select id, name, sector, ambition, isolation, recording_tag "
+                    "from ei.org where id = %s", (org_id,))
     if not org:
         raise HTTPException(404, "unknown client")
     return {
@@ -126,6 +126,25 @@ def client(org_id: str, _=Depends(require_console)):
             "left join ei.v_invite_scope s on s.token = i.token "
             "where i.org_id = %s order by i.created_at desc", (org_id,)),
     }
+
+
+@router.post("/client/{org_id}/recording-tag")
+def set_recording_tag(org_id: str, tag: str, _=Depends(require_console)):
+    """The token a sweep looks for in a recording's title.
+
+    Recordings carry no email domain — Plaud exposes no folder or label over its API —
+    so the title is the only handle a human controls, and this is the token to look for
+    in it. Blank it to stop scoping recordings to this client at all."""
+    clean = (tag or "").strip()
+    try:
+        row = execute("update ei.org set recording_tag = %s where id = %s "
+                      "returning id, recording_tag", (clean or None, org_id))
+    except Exception as exc:
+        raise HTTPException(409, "that recording tag already belongs to another client "
+                                 "— pick one only this client's calls would carry") from exc
+    if not row:
+        raise HTTPException(404, "unknown client")
+    return row
 
 
 @router.post("/invite")

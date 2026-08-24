@@ -14,7 +14,7 @@ set check_function_bodies = false;
 -- PostgreSQL database dump
 --
 
-\restrict YpoxziZ9jTFPClPPiYP9XUfMgpQ0d4i9EwXpmSeCtR9WzSwMj5Gy7f5a9oRPTF0
+\restrict ZcsyjGftLz1XsR4sE4qeFUPtqyXPsjNUesYcBUY5dMWxzTbMSA1U6gD0C9C3A7z
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -1290,8 +1290,15 @@ CREATE TABLE ei.org (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     ambition text,
     isolation text DEFAULT 'shared'::text NOT NULL,
+    recording_tag text,
     CONSTRAINT org_isolation_check CHECK ((isolation = ANY (ARRAY['shared'::text, 'schema'::text, 'project'::text])))
 );
+
+--
+-- Name: COLUMN org.recording_tag; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.org.recording_tag IS 'The token to look for in a recording title when scoping a sweep to this client. Recordings carry no domain, so this is the substitute — set by hand, matched with list_files(query = ...), and unique across orgs because a tag that matches two clients files one company''s calls under another.';
 
 --
 -- Name: org_context; Type: TABLE; Schema: ei; Owner: -
@@ -2119,6 +2126,12 @@ CREATE UNIQUE INDEX org_context_one_per_holder ON ei.org_context USING btree (or
 CREATE INDEX org_domain_org_idx ON ei.org_domain USING btree (org_id);
 
 --
+-- Name: org_recording_tag_uq; Type: INDEX; Schema: ei; Owner: -
+--
+
+CREATE UNIQUE INDEX org_recording_tag_uq ON ei.org USING btree (lower(recording_tag)) WHERE (recording_tag IS NOT NULL);
+
+--
 -- Name: session_message_session_id_created_at_idx; Type: INDEX; Schema: ei; Owner: -
 --
 
@@ -2550,7 +2563,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump complete
 --
 
-\unrestrict YpoxziZ9jTFPClPPiYP9XUfMgpQ0d4i9EwXpmSeCtR9WzSwMj5Gy7f5a9oRPTF0
+\unrestrict ZcsyjGftLz1XsR4sE4qeFUPtqyXPsjNUesYcBUY5dMWxzTbMSA1U6gD0C9C3A7z
 
 
 -- ── seed rows ────────────────────────────────────────────────────────────────
@@ -2559,7 +2572,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump
 --
 
-\restrict 3bI1KrUNAw0fCS51eWE7WJGVgTnHNxmMOQ3dwvEbrxegKc23liywyj9ieEHfaCa
+\restrict PddDqdWqq8L0wCVWDMTnpT32MsyhZphnajC7QU6lLmhNnONe4KECc8YVUm0fXD7
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -2620,5 +2633,5 @@ thisisrupture.com
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 3bI1KrUNAw0fCS51eWE7WJGVgTnHNxmMOQ3dwvEbrxegKc23liywyj9ieEHfaCa
+\unrestrict PddDqdWqq8L0wCVWDMTnpT32MsyhZphnajC7QU6lLmhNnONe4KECc8YVUm0fXD7
 

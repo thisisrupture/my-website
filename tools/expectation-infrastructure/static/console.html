@@ -68,6 +68,12 @@
     <div><label>Sector</label><input id="n_sector"></div>
   </div>
   <div style="margin-top:10px"><label>Ambition, if you know it</label><input id="n_amb"></div>
+  <div style="margin-top:10px"><label>Recording tag</label>
+    <input id="n_tag" placeholder="UMOTIF">
+    <span class="muted">Recordings carry no email domain, so a sweep scopes calls to a
+      client by looking for this token in the title. Put it in the name of every call you
+      record for them — <code>[UMOTIF] 08-18 Consultation</code>. Leave blank if you are
+      not sweeping recordings.</span></div>
   <div style="margin-top:10px"><label>Departments (comma separated)</label><input id="n_depts"></div>
   <div style="margin-top:12px"><button id="n_go">Create</button>
     <span class="muted" style="margin-left:10px">A client is resolved by email domain, not by
@@ -116,6 +122,7 @@ $("#n_go").onclick = async () => {
     domains: $("#n_domains").value.split(",").map(s=>s.trim()).filter(Boolean),
     sector: $("#n_sector").value.trim() || null,
     ambition: $("#n_amb").value.trim() || null,
+    recording_tag: $("#n_tag").value.trim() || null,
     departments: $("#n_depts").value.split(",").map(s=>s.trim()).filter(Boolean),
   };
   const r = await fetch("/api/orgs", {method:"POST",
@@ -384,6 +391,15 @@ function clientRecord(){
     <div style="margin-top:12px"><button id="ctxsave">Save context</button>
       <span class="muted" style="margin-left:10px">Written here this is the agreed view.
         Individual beliefs are never overwritten from here — the divergence is the finding.</span></div>
+    <div class="lbl">Recording tag</div>
+    <div class="row">
+      <div><input id="rec_tag" value="${esc(DATA.org.recording_tag||"")}" placeholder="not set"></div>
+      <div style="flex:0 0 auto"><button class="ghost" id="rec_save">Save tag</button></div>
+    </div>
+    <p class="muted" style="margin-top:7px">The token a sweep looks for in a recording's
+      title. A tag that matched two clients would file one company's calls under the
+      other, so the database refuses a duplicate.</p>
+
     <div class="lbl">Departments</div>
     <table><tr><th>Name</th><th>Remit</th><th>Nodes</th></tr>${depts
       || '<tr><td colspan="3" class="muted">None.</td></tr>'}</table>
@@ -501,6 +517,15 @@ function wire(){
          target_id: node.node_id, note})});
     if(!r.ok) return alert((await r.json()).detail || "could not record it");
     SOURCES = null; await select(SEL); render();
+  };
+
+  const rec = $("#rec_save");
+  if(rec) rec.onclick = async () => {
+    const tag = $("#rec_tag").value.trim();
+    const r = await fetch(`/api/console/client/${SEL}/recording-tag?tag=${encodeURIComponent(tag)}`,
+      {method:"POST"});
+    if(!r.ok) return alert((await r.json()).detail || "could not save the tag");
+    await select(SEL); render();
   };
 
   const save = $("#ctxsave");

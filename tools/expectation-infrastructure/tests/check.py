@@ -560,6 +560,53 @@ def g5_frozen_scope(c):
         if g["question"] in ctx else "the session lost its scope")
 
 
+# ── G6: a recording tag must scope exactly one client ────────────────────────
+
+@check("G6", "a client can be created with a recording tag")
+def g6_create(c):
+    r = requests.post(f"{BASE}/api/orgs", json={
+        "name": f"Tagged {uuid.uuid4().hex[:6]}", "domains": ["tagged-co.test"],
+        "recording_tag": f"TAG{uuid.uuid4().hex[:6].upper()}"})
+    if r.status_code != 200:
+        return False, f"{r.status_code} {r.text[:120]}"
+    row = c.one("select recording_tag from ei.org where id = %s", r.json()["org_id"])
+    c.conn.execute("delete from ei.org where id = %s", (r.json()["org_id"],))
+    return bool(row["recording_tag"]), f"{row}"
+
+
+@check("G6", "the same tag cannot scope two clients")
+def g6_unique(c):
+    tag = f"TAG{uuid.uuid4().hex[:6].upper()}"
+    first = requests.post(f"{BASE}/api/orgs", json={
+        "name": f"First {uuid.uuid4().hex[:6]}", "domains": ["first-co.test"],
+        "recording_tag": tag})
+    second = requests.post(f"{BASE}/api/orgs", json={
+        "name": f"Second {uuid.uuid4().hex[:6]}", "domains": ["second-co.test"],
+        "recording_tag": tag})
+    kept = c.one("select count(*) as n from ei.org where lower(recording_tag) = lower(%s)",
+                 tag)["n"]
+    for r in (first, second):
+        if r.status_code == 200:
+            c.conn.execute("delete from ei.org where id = %s", (r.json()["org_id"],))
+    return (first.status_code == 200 and second.status_code == 409 and kept == 1), (
+        f"first {first.status_code}, second {second.status_code}, rows {kept}")
+
+
+@check("G6", "case does not let a duplicate through")
+def g6_case(c):
+    tag = f"TAG{uuid.uuid4().hex[:6].upper()}"
+    first = requests.post(f"{BASE}/api/orgs", json={
+        "name": f"First {uuid.uuid4().hex[:6]}", "domains": ["first-co.test"],
+        "recording_tag": tag})
+    second = requests.post(f"{BASE}/api/orgs", json={
+        "name": f"Second {uuid.uuid4().hex[:6]}", "domains": ["second-co.test"],
+        "recording_tag": tag.lower()})
+    for r in (first, second):
+        if r.status_code == 200:
+            c.conn.execute("delete from ei.org where id = %s", (r.json()["org_id"],))
+    return second.status_code == 409, f"lowercase duplicate got {second.status_code}"
+
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 def main():

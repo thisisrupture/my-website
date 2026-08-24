@@ -22,6 +22,7 @@ They are recorded there too — this folder is the readable copy.
 | 2026-08-23 | `ei_gaps_by_leverage` | `v_node_leverage`, `who_would_know`; `v_gaps` loses `priority` and ranks on structure |
 | 2026-08-23 | `ei_invite_scoped_to_gaps` | `invite_gap`, `v_invite_scope`; `invite.scope_note` goes |
 | 2026-08-23 | `ei_sources` | `v_sources` — every row's evidence, with hand corrections visible as corrections |
+| 2026-08-23 | `ei_org_recording_tag` | `org.recording_tag`, unique — recordings carry no domain, so the title is the handle |
 
 ## Running the app without Supabase
 
@@ -33,7 +34,7 @@ exercised end to end:
 initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
 createdb eitest && psql -d eitest -f db/schema.sql
 DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
-python3 tests/check.py          # 38 checks over the write path, seconds, no API calls
+python3 tests/check.py          # 41 checks over the write path, seconds, no API calls
 ```
 
 Regenerate `schema.sql` with `./dump_schema.sh` after applying a migration. Quote
@@ -84,3 +85,11 @@ that is painful to unwind — two half-graphs of the same client whose attribute
 cannot simply overwrite each other.
 
 `create_org` refuses to create an org without at least one domain.
+
+Recordings are the exception, and `ei.org.recording_tag` is why. Plaud exposes no folder,
+tag or label over its API — verified 23 August against the live account; the only handles
+on a recording are its id, its name, its timestamps and the serial number of the device.
+So a sweep scopes calls to a client by looking for an explicit token in the title, set by
+hand and unique across orgs. Deriving it from the org name would be worse: names arrive
+spelled six ways, and a substring match on a common word sweeps in calls that merely
+mention the client.

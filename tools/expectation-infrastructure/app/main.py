@@ -39,6 +39,9 @@ class NewOrg(BaseModel):
     sector: str | None = None
     ambition: str | None = None
     departments: list[str] = []
+    # the token to look for in a recording's title. Recordings carry no email domain,
+    # so this is how a sweep scopes calls to a client.
+    recording_tag: str | None = None
 
 
 # ── pages ──────────────────────────────────────────────────────────────────────
@@ -158,6 +161,16 @@ def api_create_org(body: NewOrg):
 
     if body.ambition:
         execute("update ei.org set ambition = %s where id = %s", (body.ambition, org_id))
+    if body.recording_tag and body.recording_tag.strip():
+        try:
+            execute("update ei.org set recording_tag = %s where id = %s",
+                    (body.recording_tag.strip(), org_id))
+        except Exception as exc:
+            # the unique index fired: this tag already scopes another client, and a tag
+            # that matches two clients files one company's calls under the other
+            raise HTTPException(409, "that recording tag already belongs to another "
+                                     "client — pick one only this client's calls "
+                                     "would carry") from exc
     for dept in [d.strip() for d in body.departments if d.strip()]:
         execute("insert into ei.department (org_id, name) values (%s,%s)", (org_id, dept))
     return {"org_id": org_id}
