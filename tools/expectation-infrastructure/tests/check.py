@@ -23,7 +23,7 @@ from psycopg.rows import dict_row
 # dispatch layer and the audit checklist without going through HTTP
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-BASE = "http://127.0.0.1:8000"
+BASE = os.environ.get("APP_BASE", "http://127.0.0.1:8000")
 AUTH = (os.environ["CONSOLE_USER"], os.environ["CONSOLE_PASSWORD"])
 DSN = os.environ["DATABASE_URL"]
 
@@ -771,6 +771,205 @@ def d1_laundering_visible(c):
     row = c.one("select document_title, is_our_own_writing from ei.v_citations "
                 "where org_id=%s", c.org)
     return bool(row and row["is_our_own_writing"]), f"{row}"
+
+
+# ── A1: what binds a node, and how much autonomy that supports ───────────────
+
+def _tree(c, *, fit_testable=False, criterion="every figure carries a source and a date"):
+    """Root with an inherited fit constraint, a child with a testable output standard."""
+    c.call("record_team_member", c.org, c.session, "Dana Whitmore", "MD",
+           "Commercial", None, "exec", "dana@scratch-co.test")
+    c.call("record_team_member", c.org, c.session, "Ravi Chandra", "Head of Delivery",
+           "Delivery", None, "lead", "ravi@scratch-co.test")
+    c.call("record_node", c.org, None, "Win bids", "the ambition", None,
+           "Dana Whitmore", None, None, None)
+    c.call("record_node", c.org, None, "Feasibility pack", None, None,
+           "Ravi Chandra", "Win bids", None, None)
+    c.call("record_expectation", c.org, None, "Win bids", "fit",
+           "Nothing may contradict the clinical positioning", "Dana Whitmore",
+           "high", None, None, fit_testable, None, None, None, None, None)
+    c.call("record_expectation", c.org, None, "Feasibility pack", "output",
+           "Every figure carries a traceable source", "Ravi Chandra",
+           "high", None, None, True, None, None, None, None, criterion)
+    return c.one("select id from ei.node where org_id=%s and name=%s",
+                 c.org, "Feasibility pack")["id"]
+
+
+@check("A1", "fit inherits down; output and process do not")
+def a1_fit_inherits(c):
+    child = _tree(c)
+    rows = c.all("select kind, inherited, distance, origin_node_name "
+                 "from ei.binding(%s) order by inherited", child)
+    kinds = {(r["kind"], r["inherited"]) for r in rows}
+    ok = ("output", False) in kinds and ("fit", True) in kinds and len(rows) == 2
+    parent = c.all("select kind, inherited from ei.binding("
+                   "(select id from ei.node where org_id=%s and name='Win bids'))", c.org)
+    # the output written on the child must not appear on the parent
+    ok = ok and {r["kind"] for r in parent} == {"fit"}
+    return ok, f"child={[(r['kind'], r['inherited'], r['distance']) for r in rows]} " \
+               f"parent={[r['kind'] for r in parent]}"
+
+
+@check("A1", "an inherited constraint that is judgement makes the node human-only")
+def a1_judgement_blocks(c):
+    child = _tree(c, fit_testable=False)
+    row = c.one("select grade, human_call, reasons from ei.v_autonomy where node_id=%s",
+                child)
+    return row["grade"] == "human_only", f"{row['grade']} :: {row['reasons']}"
+
+
+@check("A1", "with every binding standard testable and an owner, the node is autonomous")
+def a1_autonomous(c):
+    child = _tree(c, fit_testable=True)
+    row = c.one("select grade, reasons from ei.v_autonomy where node_id=%s", child)
+    return row["grade"] == "autonomous", f"{row['grade']} :: {row['reasons']}"
+
+
+@check("A1", "a testable standard with no written test still needs a person")
+def a1_criterion_gates_autonomy(c):
+    # the honest version of "testable": an agent can be told a standard exists and still
+    # have no way to check its own work against it. That is assist, not autonomy.
+    child = _tree(c, fit_testable=True, criterion=None)
+    row = c.one("select grade, reasons from ei.v_autonomy where node_id=%s", child)
+    return row["grade"] == "assist" and any("no written test" in r for r in row["reasons"]), \
+        f"{row['grade']} :: {row['reasons']}"
+
+
+@check("A1", "a contested standard drops it to assist and names an arbiter above it")
+def a1_contested_assists(c):
+    child = _tree(c, fit_testable=True)
+    c.call("record_expectation", c.org, None, "Feasibility pack", "output",
+           "Every figure is site-level", "Dana Whitmore", "high", None, None, True,
+           None, "Ravi Chandra", None, None, None)
+    row = c.one("select grade, reasons from ei.v_autonomy where node_id=%s", child)
+    who = c.all("select actor_name, basis from ei.interrupt_target(%s,'contested')", child)
+    # Ravi owns the node and is party to the contest, so the arbiter must climb to Dana —
+    # who is the other party. Nobody is above it, and the answer must say so rather than
+    # naming one of the two people arguing.
+    names = {w["actor_name"] for w in who}
+    return (row["grade"] == "assist" and len(who) == 1
+            and not (names & {"Ravi Chandra", "Dana Whitmore"})), \
+        f"{row['grade']} :: {[(w['actor_name'], w['basis'][:48]) for w in who]}"
+
+
+@check("A1", "the owner arbitrates when the owner is not one of the people disagreeing")
+def a1_arbiter_is_owner(c):
+    child = _tree(c, fit_testable=True)
+    c.call("record_team_member", c.org, c.session, "Sam Okoye", "Data Lead",
+           "Delivery", None, "senior", "sam@scratch-co.test")
+    c.call("record_team_member", c.org, c.session, "Priya Raman", "Bid Manager",
+           "Commercial", None, "senior", "priya@scratch-co.test")
+    c.call("record_expectation", c.org, None, "Feasibility pack", "output",
+           "Every figure is site-level", "Sam Okoye", "high", None, None, True,
+           None, "Priya Raman", None, None, None)
+    who = c.one("select actor_name, basis from ei.interrupt_target(%s,'contested')", child)
+    return who and who["actor_name"] == "Ravi Chandra", f"{who}"
+
+
+@check("A1", "acceptance goes to the owner, and a gate to whoever signs it off")
+def a1_targets(c):
+    child = _tree(c, fit_testable=True)
+    c.call("record_node", c.org, None, "Qualification", None, None, "Dana Whitmore",
+           None, None, None)
+    c.call("record_edge", c.org, None, "Qualification", "Feasibility pack",
+           "authorising", None, "high", None, None)
+    acc = c.one("select actor_name from ei.interrupt_target(%s,'acceptance')", child)
+    gate = c.one("select actor_name from ei.interrupt_target(%s,'gate')", child)
+    grade = c.one("select grade from ei.v_autonomy where node_id=%s", child)["grade"]
+    return (acc and acc["actor_name"] == "Ravi Chandra"
+            and gate and gate["actor_name"] == "Dana Whitmore"
+            and grade == "assist"), f"accept={acc} gate={gate} grade={grade}"
+
+
+@check("A1", "a criterion is refused anywhere it could not be checked")
+def a1_criterion_scope(c):
+    _tree(c)
+    out = c.call("record_expectation", c.org, None, "Win bids", "fit",
+                 "Must feel premium", "Dana Whitmore", "high", None, None, False,
+                 None, None, None, None, "looks premium")
+    n = c.one("select count(*) as n from ei.expectation e join ei.node n on n.id=e.node_id "
+              "where e.org_id=%s and e.criterion is not null and e.kind <> 'output'",
+              c.org)["n"]
+    return out.startswith("ERROR") and n == 0, f"{out[:90]} :: {n} bad row(s)"
+
+
+@check("A1", "an override records what the graph said, and who disagreed with it")
+def a1_override(c):
+    child = _tree(c, fit_testable=False)
+    c.call("record_autonomy_override", child, "assist",
+           "Draft it, Ravi accepts.", "Kristian", "the fit constraint is dormant")
+    row = c.one("select grade, effective_grade, overridden_by, "
+                "(select autonomy->>'computed_grade' from ei.derived_draft d "
+                " where d.node_id = %s) as recorded_computed "
+                "from ei.v_autonomy where node_id = %s", child, child)
+    return (row["grade"] == "human_only" and row["effective_grade"] == "assist"
+            and row["overridden_by"] == "Kristian"
+            and row["recorded_computed"] == "human_only"), f"{row}"
+
+
+@check("A1", "a standard nobody has confirmed in a year reads as stale")
+def a1_freshness(c):
+    child = _tree(c, fit_testable=True)
+    c.conn.execute("update ei.expectation set created_at = now() - interval '400 days' "
+                   "where org_id = %s", (c.org,))
+    rows = c.all("select freshness from ei.binding(%s)", child)
+    grade = c.one("select grade, reasons from ei.v_autonomy where node_id=%s", child)
+    return ({r["freshness"] for r in rows} == {"stale"}
+            and grade["grade"] == "assist"), f"{[r['freshness'] for r in rows]} :: {grade['grade']}"
+
+
+# ── T1: a client-facing surface that is scoped and narrow ────────────────────
+
+@check("T1", "a connection with no scope set sees nothing at all")
+def t1_default_deny(c):
+    _tree(c, fit_testable=True)
+    c.conn.execute("reset ei.org_id")
+    n = c.one("select (select count(*) from ei_client.node) as nodes, "
+              "(select count(*) from ei_client.binding) as binding, "
+              "(select count(*) from ei_client.autonomy) as autonomy")
+    return all(v == 0 for v in n.values()), f"{dict(n)}"
+
+
+@check("T1", "a scoped connection sees that client and no other")
+def t1_scoped(c):
+    _tree(c, fit_testable=True)
+    tag = uuid.uuid4().hex[:8]
+    other = c.one("select ei.create_org(%s, %s, 'Testing') as id",
+                  f"Other {tag}", [f"other-{tag}.test"])["id"]
+    c.conn.execute("select ei.record_node(%s, null, 'Their work', null, null, null)",
+                   (other,))
+    c.conn.execute("select set_config('ei.org_id', %s, false)", (str(c.org),))
+    names = {r["name"] for r in c.all("select name from ei_client.node")}
+    c.conn.execute("reset ei.org_id")
+    c.conn.execute("delete from ei.org where id = %s", (other,))
+    return "Their work" not in names and "Feasibility pack" in names, f"{sorted(names)}"
+
+
+@check("T1", "the client surface carries no evidence, excerpts or documents")
+def t1_narrow(c):
+    cols = c.all("select table_name, column_name from information_schema.columns "
+                 "where table_schema = 'ei_client'")
+    leaked = sorted({f"{r['table_name']}.{r['column_name']}" for r in cols
+                     if r["column_name"] in ("excerpt", "notes", "source_ref",
+                                             "captured_by", "session_id")})
+    tables = {r["table_name"] for r in cols}
+    return not leaked and not (tables & {"evidence", "passage", "document", "session"}), \
+        f"leaked={leaked} tables={sorted(tables)}"
+
+
+@check("T1", "the reader role can read the surface and cannot reach ei at all")
+def t1_role_cannot_reach_ei(c):
+    _tree(c, fit_testable=True)
+    with psycopg.connect(DSN, row_factory=dict_row, autocommit=True) as other:
+        other.execute("set role ei_client_reader")
+        other.execute("select set_config('ei.org_id', %s, false)", (str(c.org),))
+        seen = other.execute("select count(*) as n from ei_client.node").fetchone()["n"]
+        try:
+            other.execute("select count(*) from ei.evidence")
+            return False, "the reader role could read ei.evidence"
+        except Exception as exc:
+            denied = "permission denied" in str(exc)
+    return seen == 2 and denied, f"{seen} nodes visible, ei denied={denied}"
 
 
 # ── runner ────────────────────────────────────────────────────────────────────

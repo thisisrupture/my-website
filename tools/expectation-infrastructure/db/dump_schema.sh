@@ -29,7 +29,22 @@ HDR
   # ei.archetype does not exist" unless validation is deferred.
   echo "set check_function_bodies = false;"
   echo
-  pg_dump "$DB" --schema=ei --schema-only --no-owner --no-privileges \
+  # The reader role is cluster-level, so pg_dump never emits it however many schemas it
+  # is given — and without it the ei_client grants at the end of the dump fail on a fresh
+  # database. Idempotent, and it comes first because the views are granted to it.
+  cat <<'ROLE'
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'ei_client_reader') then
+    create role ei_client_reader nologin;
+  end if;
+end $$;
+ROLE
+  echo
+  # Both schemas: ei is the graph and the write path, ei_client is the scoped read
+  # surface a client's own systems are pointed at. Dumping only ei would leave the
+  # tenancy boundary out of the file that claims to be the whole contract.
+  pg_dump "$DB" --schema=ei --schema=ei_client --schema-only --no-owner \
     | grep -v '^SET \|^SELECT pg_catalog.set_config' \
     | cat -s
   echo

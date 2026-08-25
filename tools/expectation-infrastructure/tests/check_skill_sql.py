@@ -54,6 +54,8 @@ PLACEHOLDERS = [
     ("'<company name>'", "'a company'"),
     ("'<recent>'", "'2026-01-01'"),
     ("'<the drive file id>'", "'drive-file-1'"),
+    # any syntactically valid uuid resolves every column the query names
+    ("'<node uuid>'", "'00000000-0000-0000-0000-000000000000'"),
 ]
 
 

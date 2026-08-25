@@ -97,7 +97,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const TABS = ["Map","Gaps","Ask","Sources"];
-let CLIENTS=[], SEL=null, DATA=null, TAB="Gaps", SOURCES=null, DOCS=null, SHOWREC=false;
+let CLIENTS=[], SEL=null, DATA=null, TAB="Gaps", SOURCES=null, DOCS=null, AUTO=null, SHOWREC=false;
 // (node key, rule) pairs selected in Gaps and carried into Ask. A gap has no id of its
 // own — ei.v_gaps is computed — so this pair is its identity everywhere.
 let PICKED = new Set();
@@ -146,7 +146,7 @@ async function loadClients(){
 }
 
 async function select(id){
-  SEL = id; SOURCES = null; DOCS = null;
+  SEL = id; SOURCES = null; DOCS = null; AUTO = null;
   DATA = await (await fetch("/api/console/client/"+id)).json();
   await loadClients();
   const d = (DATA.depth||[]);
@@ -177,8 +177,48 @@ function render(){
 // One canvas, three lenses, served whole from /map so the page a client gets shown and
 // the page you work in are the same page. Embedding beats a second copy of the layout.
 
+const GRADE = {
+  autonomous: ["Act", "The standards here are testable, the inputs structured, and someone can accept the result."],
+  assist:     ["Assist", "Work can be produced here, but a human decides whether it passes."],
+  human_only: ["Human", "What binds this work is judgement. Draft it if you like; the call is a person's."],
+  unmapped:   ["Unmapped", "Nothing states what the output must be, so nothing can be pointed at it."],
+};
+
+function autonomySection(){
+  if(AUTO === null){
+    fetch(`/api/console/client/${SEL}/autonomy`).then(r=>r.json()).then(rows => {
+      AUTO = rows; if(TAB==="Map") render();
+    });
+    return `<div class="card" style="margin-bottom:18px"><h2>Autonomy</h2>
+      <p class="muted">Loading…</p></div>`;
+  }
+  const counts = {};
+  AUTO.forEach(r => counts[r.grade] = (counts[r.grade]||0) + 1);
+  const rows = AUTO.map(r=>`<tr>
+    <td class="s">${esc(r.node_name)}${r.overridden
+      ? ` <span class="pill">overridden by ${esc(r.overridden_by||"")}</span>` : ""}</td>
+    <td>${esc((GRADE[r.grade]||[r.grade])[0])}</td>
+    <td>${esc(r.owner||"—")}</td>
+    <td>${(r.reasons||[]).map(x=>`<div class="why">${esc(x)}</div>`).join("")
+      || '<span class="muted">nothing standing in the way</span>'}</td>
+  </tr>`).join("");
+
+  return `<div class="card" style="margin-bottom:18px">
+    <h2>Autonomy — where work could be pointed at AI, and where it must not be</h2>
+    <p class="muted" style="margin:-6px 0 14px">Computed from what binds each node,
+      inherited constraints included — never stored, so it cannot drift from the graph.
+      Every reason listed is also a piece of work that would raise the grade.</p>
+    <div class="stats" style="margin-bottom:14px">${
+      ["autonomous","assist","human_only","unmapped"].map(g=>
+        `<div class="stat"><span class="v">${counts[g]||0}</span>
+          <span class="k">${esc(GRADE[g][0])}</span></div>`).join("")}</div>
+    <table><tr><th>Node</th><th>Call</th><th>Owner</th><th>Why not higher</th></tr>
+      ${rows || '<tr><td colspan="4" class="muted">No nodes yet.</td></tr>'}</table>
+  </div>`;
+}
+
 function mapSection(){
-  return `<div class="card">
+  return autonomySection() + `<div class="card">
     <h2>Map — what we know</h2>
     <p class="muted" style="margin:-6px 0 14px">Expectations is the default lens, because
       the expectation set is the asset and it is the lens that shows thinness at a glance.

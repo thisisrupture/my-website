@@ -24,6 +24,10 @@ They are recorded there too — this folder is the readable copy.
 | 2026-08-23 | `ei_sources` | `v_sources` — every row's evidence, with hand corrections visible as corrections |
 | 2026-08-23 | `ei_org_recording_tag` | `org.recording_tag`, unique — recordings carry no domain, so the title is the handle |
 | 2026-08-25 | `ei_arbiter_and_scope` | `decision_unowned` asks who could arbitrate, not who signs off; coverage falls back to the owner's department |
+| 2026-08-25 | `ei_documents_and_passages` | `document`, `passage`, `record_document`, `cite_passage`, `find_passage`, `v_documents`, `v_citations`; `org.client_folder_id` and `org.working_folder_id` |
+| 2026-08-25 | `ei_binding_and_autonomy` | `expectation.criterion`; `binding()` composes inherited fit; `v_expectation_currency`, `v_threshold_context`, `v_node_autonomy`, `v_autonomy`, `record_autonomy_override`, `interrupt_target()` |
+| 2026-08-25 | `ei_tenancy` | `current_org()`, the `ei_client` schema of scoped views, and the `ei_client_reader` role |
+| 2026-08-25 | `ei_autonomy_requires_a_written_test` | a testable standard with no `criterion` is `assist`, not `autonomous` |
 
 ## Running the app without Supabase
 
@@ -35,12 +39,37 @@ exercised end to end:
 initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
 createdb eitest && psql -d eitest -f db/schema.sql
 DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
-python3 tests/check.py          # 47 checks over the write path, seconds, no API calls
+python3 tests/check.py          # 66 checks over the write path, seconds, no API calls
+python3 tests/check_skill_sql.py   # every SQL block in skill/ planned against the schema
 ```
 
 Regenerate `schema.sql` with `./dump_schema.sh` after applying a migration. Quote
 `DATABASE_URL` in `.env` if it contains a `&`, or `set -a; . ./.env` backgrounds half
 the line and the app reports the variable unset.
+
+## The read path, and who it is for
+
+`ei` is the graph and the write path. `ei_client` is the read surface a client's own
+systems can be pointed at, and the difference is the point: the same database serves
+Kristian, the client, and any AI built for them, but not with the same view of it.
+
+```
+set local ei.org_id = '…client uuid…';   -- unset means every view returns nothing
+select * from ei_client.autonomy;        -- act / assist / human_only / unmapped, and why
+select * from ei_client.binding;         -- what must be satisfied, inherited fit included
+select * from ei_client.interrupt;       -- who to stop and ask, by kind of decision
+```
+
+Three rules hold it together. **Scope is declared by the connection, not inferred** —
+`ei.current_org()` reads a setting, and with none set every view is empty, because a
+misconfigured connection must see nothing rather than everybody. **The surface is narrow
+by construction**: no evidence, no excerpts, no passages, no documents, no sessions, no
+`expectation.notes`. A client's automation needs what binds a node and who to ask; it
+does not need who said what about whom. And **autonomy is computed on read**, never
+stored — a stale grade is worse than none, because it is an instruction to proceed
+issued on the strength of a standard that has since been contested.
+
+`ei_client_reader` has select on `ei_client` and no privilege on `ei` at all.
 
 ## Why the write path is in the database
 

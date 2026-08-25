@@ -189,6 +189,13 @@ know, and whether it's worth the ask. Client goodwill is finite; he gets roughly
 rounds of asking people for time before it becomes an imposition. Part of the queue's
 job is to stop him spending that on something he could infer.
 
+Then read `ei.v_autonomy`. It grades every node — autonomous, assist, human_only,
+unmapped — from what actually binds it, inherited constraints included, and names the
+reason for every downgrade. That table is the stage-4 answer in the form Kristian sells
+it: what could be pointed at AI today, what needs a person in the loop, what is judgement
+and must stay that way, and what nobody has specified well enough to say. Report it with
+its reasons, never as a bare grade.
+
 Finish with the readiness call per area, in his terms: *the commercial workstream is
 dense enough that interviewing the two people either side of the lead handoff would pay;
 operations is still too thin for an interview to return anything but org chart.*
@@ -213,6 +220,9 @@ Use this shape. It is short on purpose; the map is in the database, not the repo
 
 ## What we still don't know
 [ranked by leverage: gap · who would know · worth asking?]
+
+## Where work could be pointed at AI
+[from ei.v_autonomy: node · grade · why not higher — reasons always shown]
 
 ## Readiness
 [per area: interview now / not yet, and why]

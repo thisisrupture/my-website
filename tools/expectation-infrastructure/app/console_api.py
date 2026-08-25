@@ -175,6 +175,33 @@ def set_folders(org_id: str, body: Folders, _=Depends(require_console)):
     return row
 
 
+@router.get("/client/{org_id}/autonomy")
+def autonomy(org_id: str, _=Depends(require_console)):
+    """How much autonomy each node supports, and the reason for every downgrade.
+
+    Computed from what binds the node — inherited fit included — rather than from
+    anyone's opinion, so it cannot drift from the graph. Every reason is also a piece of
+    work that would raise the grade, which is what makes this a worklist rather than a
+    verdict."""
+    return fetch_all(
+        "select node_id, node_name, owner, effective_grade as grade, "
+        "effective_human_call as human_call, reasons, overridden, overridden_by, "
+        "binding_expectations, outputs, outputs_with_criterion, contested_binding, "
+        "stale_binding, unstructured_inputs, gates_in "
+        "from ei.v_autonomy where org_id = %s "
+        "order by array_position(array['autonomous','assist','human_only','unmapped'], "
+        "effective_grade), node_name", (org_id,))
+
+
+@router.get("/node/{node_id}/binding")
+def binding(node_id: str, _=Depends(require_console)):
+    """Everything that must be satisfied at one node, inherited constraints included."""
+    return fetch_all(
+        "select kind, statement, criterion, band, testable, confidence, contested, "
+        "held_by, contested_with, origin_node_name, inherited, distance, "
+        "last_confirmed, freshness from ei.binding(%s)", (node_id,))
+
+
 @router.get("/client/{org_id}/documents")
 def documents(org_id: str, _=Depends(require_console)):
     """What the map has read, and how much of it rests on each thing.

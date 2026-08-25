@@ -10,11 +10,18 @@
 
 set check_function_bodies = false;
 
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'ei_client_reader') then
+    create role ei_client_reader nologin;
+  end if;
+end $$;
+
 --
 -- PostgreSQL database dump
 --
 
-\restrict 3uzcstVbucPJ5t22KgdkDRwa7H7pKNWvT6hJL4v1tEI2rH93d5jIonRMDdnUvQ8
+\restrict VZ8U6k6qdiFGfIgXaHe7SH3VhpKQUoVH16V0tbzdkD2ysTf5xluTNb31AATf09G
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -24,6 +31,18 @@ set check_function_bodies = false;
 --
 
 CREATE SCHEMA ei;
+
+--
+-- Name: ei_client; Type: SCHEMA; Schema: -; Owner: -
+--
+
+CREATE SCHEMA ei_client;
+
+--
+-- Name: SCHEMA ei_client; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON SCHEMA ei_client IS 'Everything a client''s own systems may read, scoped to one client by ei.org_id. Views only. Nothing here exposes evidence, excerpts, documents, sessions or our own notes.';
 
 --
 -- Name: actor_id(uuid, text, text, text); Type: FUNCTION; Schema: ei; Owner: -
@@ -220,6 +239,57 @@ CREATE FUNCTION ei.attach_src(p_org uuid, p_target_type text, p_target_id uuid, 
 $$;
 
 --
+-- Name: binding(uuid); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.binding(p_node uuid) RETURNS TABLE(node_id uuid, expectation_id uuid, kind text, statement text, criterion text, band text, testable boolean, confidence text, contested boolean, held_by text, held_by_id uuid, contested_with text, origin_node_id uuid, origin_node_name text, inherited boolean, distance integer, last_confirmed date, freshness text)
+    LANGUAGE sql STABLE
+    AS $$
+  with recursive up (ancestor, distance) as (
+      select p.parent_id, 1 from ei.node_parent p where p.child_id = p_node
+    union
+      select p.parent_id, u.distance + 1
+        from up u join ei.node_parent p on p.child_id = u.ancestor
+       where u.distance < 20          -- a malformed tree terminates rather than hangs
+  ),
+  src as (
+    -- authored here: all four kinds
+    select e.id as eid, 0 as dist, e.node_id as origin
+      from ei.expectation e
+     where e.node_id = p_node and e.valid_to is null
+    union all
+    -- inherited: fit only, from every ancestor, at any distance. Fit is the one kind
+    -- that binds absolutely downward — output and process belong to the work they were
+    -- written about, and threshold means nothing outside its own sibling set.
+    select e.id, min(u.distance)::int, e.node_id
+      from up u
+      join ei.expectation e on e.node_id = u.ancestor
+     where e.valid_to is null and e.kind = 'fit'
+     group by e.id, e.node_id
+  )
+  select
+    p_node, e.id, e.kind, e.statement, e.criterion, e.band, e.testable, e.confidence,
+    e.contested, h.name, e.held_by, c.name,
+    o.id, o.name, src.dist > 0, src.dist,
+    cur.last_confirmed, cur.freshness
+  from src
+  join ei.expectation e on e.id = src.eid
+  join ei.node o        on o.id = src.origin
+  left join ei.actor h  on h.id = e.held_by
+  left join ei.actor c  on c.id = e.contested_with
+  left join ei.v_expectation_currency cur on cur.expectation_id = e.id
+  order by (src.dist > 0),
+           array_position(array['fit','output','process','threshold'], e.kind),
+           e.created_at
+$$;
+
+--
+-- Name: FUNCTION binding(p_node uuid); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.binding(p_node uuid) IS 'Everything that must be satisfied at this node, inherited fit included, with holder, testability, contest and age. This is the call a system makes before acting: reading ei.expectation directly returns only what was authored here, which is not the same thing and is never the whole answer.';
+
+--
 -- Name: cite_passage(uuid, text, text, text, text); Type: FUNCTION; Schema: ei; Owner: -
 --
 
@@ -338,6 +408,22 @@ begin
 end $$;
 
 --
+-- Name: current_org(); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.current_org() RETURNS uuid
+    LANGUAGE sql STABLE
+    AS $$
+  select nullif(current_setting('ei.org_id', true), '')::uuid
+$$;
+
+--
+-- Name: FUNCTION current_org(); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.current_org() IS 'The client this connection is scoped to, from the ei.org_id setting. Null when unset, and every ei_client view returns nothing in that case — a connection that forgot to declare its scope must see nothing, not everything.';
+
+--
 -- Name: dept_id(uuid, text, uuid); Type: FUNCTION; Schema: ei; Owner: -
 --
 
@@ -415,6 +501,113 @@ $$;
 --
 
 COMMENT ON FUNCTION ei.find_passage(p_org uuid, p_query text) IS 'Search what has already been cited. This is the point of storing passages: the skill can find a sentence it has seen before instead of only quoting one it happens to be reading. Always check source_class before treating a hit as something the client said.';
+
+--
+-- Name: interrupt_target(uuid, text); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.interrupt_target(p_node uuid, p_reason text) RETURNS TABLE(actor_id uuid, actor_name text, basis text)
+    LANGUAGE plpgsql STABLE
+    AS $$
+begin
+  if p_reason not in ('acceptance', 'contested', 'gate') then
+    raise exception 'reason must be acceptance (who can reject the work), contested '
+                    '(who can settle the disagreement) or gate (who signs it off)';
+  end if;
+
+  if p_reason = 'acceptance' then
+    return query
+      select a.id, a.name, 'owns this node — can reject the work'::text
+        from ei.node n join ei.actor a on a.id = n.owner_actor_id
+       where n.id = p_node;
+    return;
+  end if;
+
+  if p_reason = 'gate' then
+    return query
+      select distinct a.id, a.name,
+             ('signs off "' || src.name || '", which authorises this work')::text
+        from ei.edge x
+        join ei.node src on src.id = x.from_node
+        join ei.actor a  on a.id = coalesce(src.owner_actor_id, x.from_node)
+       where x.to_node = p_node and x.edge_type = 'authorising'
+         and src.owner_actor_id is not null;
+    return;
+  end if;
+
+  -- Asked who would arbitrate where nothing is being argued about, say so plainly rather
+  -- than returning the owner with a basis that reads as though a fight were under way.
+  if not exists (select 1 from ei.expectation e
+                  where e.node_id = p_node and e.valid_to is null and e.contested) then
+    return query
+      select a.id, a.name,
+             'no disagreement recorded here; the owner would settle one'::text
+        from ei.node n join ei.actor a on a.id = n.owner_actor_id
+       where n.id = p_node;
+    return;
+  end if;
+
+  -- contested. The owner arbitrates unless the owner is one of the people disagreeing;
+  -- nobody arbitrates their own argument. Then it climbs, and if the tree runs out,
+  -- ei.who_would_know does the routing it already does for the gap queue.
+  return query
+    with parties as (
+      select e.held_by as who from ei.expectation e
+       where e.node_id = p_node and e.valid_to is null and e.contested
+      union
+      select e.contested_with from ei.expectation e
+       where e.node_id = p_node and e.valid_to is null and e.contested
+    ),
+    ladder as (
+      select n.owner_actor_id as who, 0 as depth from ei.node n where n.id = p_node
+      union all
+      select par.owner_actor_id, 1
+        from ei.node_parent np join ei.node par on par.id = np.parent_id
+       where np.child_id = p_node
+    )
+    select a.id, a.name,
+           case when l.depth = 0 then 'owns this node and is not party to the disagreement'
+                else 'owns the work above it; the owner here is one of the people disagreeing'
+           end::text
+      from ladder l join ei.actor a on a.id = l.who
+     where l.who is not null and l.who not in (select who from parties where who is not null)
+     order by l.depth
+     limit 1;
+
+  if not found then
+    -- The tree ran out. ei.who_would_know does the routing it already does for the gap
+    -- queue — but it is allowed to return the owner, and here the owner may be one of
+    -- the two people arguing. Naming a disputant as the arbiter is worse than naming
+    -- nobody: it looks like an answer.
+    return query
+      with parties as (
+        select e.held_by as who from ei.expectation e
+         where e.node_id = p_node and e.valid_to is null and e.contested
+        union
+        select e.contested_with from ei.expectation e
+         where e.node_id = p_node and e.valid_to is null and e.contested
+      )
+      select w.actor_id, w.actor_name,
+             ('nobody owns the decision here — ' || w.basis)::text
+        from ei.who_would_know(p_node) w
+       where w.actor_id is not null
+         and w.actor_id not in (select who from parties where who is not null);
+  end if;
+
+  if not found then
+    return query
+      select null::uuid, null::text,
+             ('nobody in this graph is above the argument. That is the finding, not a '
+              'routing failure: the standard here will be re-argued until somebody is '
+              'given the decision.')::text;
+  end if;
+end $$;
+
+--
+-- Name: FUNCTION interrupt_target(p_node uuid, p_reason text); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.interrupt_target(p_node uuid, p_reason text) IS 'Who to stop and ask, for the kind of decision being asked about. acceptance is the owner; gate is whoever signs off the authorising work; contested climbs past anyone who is party to the argument, because an arbiter who is one of the two disputants is how a disagreement gets re-argued for months instead of decided.';
 
 --
 -- Name: is_external_email(uuid, text); Type: FUNCTION; Schema: ei; Owner: -
@@ -600,6 +793,46 @@ begin
 end $$;
 
 --
+-- Name: record_autonomy_override(uuid, text, text, text, text); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.record_autonomy_override(p_node uuid, p_grade text, p_human_call text, p_by text, p_why text DEFAULT NULL::text) RETURNS text
+    LANGUAGE plpgsql
+    AS $$
+declare v_computed text; v_name text;
+begin
+  select grade, node_name into v_computed, v_name
+    from ei.v_node_autonomy where node_id = p_node;
+  if v_computed is null then
+    raise exception 'no such node';
+  end if;
+  if p_grade not in ('unmapped', 'human_only', 'assist', 'autonomous') then
+    raise exception 'grade must be one of unmapped, human_only, assist, autonomous';
+  end if;
+  if coalesce(btrim(p_by), '') = '' then
+    raise exception 'an override is a judgement, and a judgement needs a name against it';
+  end if;
+
+  insert into ei.derived_draft (node_id, autonomy, human_call, computed, notes)
+  values (p_node,
+          jsonb_build_object('grade', p_grade, 'computed_grade', v_computed,
+                             'by', btrim(p_by), 'at', current_date, 'why', p_why),
+          p_human_call, false, p_why)
+  on conflict (node_id) do update
+     set autonomy = excluded.autonomy, human_call = excluded.human_call,
+         computed = false, notes = excluded.notes;
+
+  return format('%s: overridden to %s (computed %s) by %s', v_name, p_grade, v_computed,
+                btrim(p_by));
+end $$;
+
+--
+-- Name: FUNCTION record_autonomy_override(p_node uuid, p_grade text, p_human_call text, p_by text, p_why text); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.record_autonomy_override(p_node uuid, p_grade text, p_human_call text, p_by text, p_why text) IS 'Override a computed autonomy grade. The computed value is stored alongside, with who overrode it and why — an override that hides what the graph said is indistinguishable from the graph being wrong.';
+
+--
 -- Name: record_department(uuid, uuid, text, text, text, text, text); Type: FUNCTION; Schema: ei; Owner: -
 --
 
@@ -722,10 +955,10 @@ begin
 end $$;
 
 --
--- Name: record_expectation(uuid, uuid, text, text, text, text, text, boolean, text, boolean, text, text, text, jsonb); Type: FUNCTION; Schema: ei; Owner: -
+-- Name: record_expectation(uuid, uuid, text, text, text, text, text, boolean, text, boolean, text, text, text, jsonb, text); Type: FUNCTION; Schema: ei; Owner: -
 --
 
-CREATE FUNCTION ei.record_expectation(p_org uuid, p_session uuid, p_node text, p_kind text, p_statement text, p_held_by text, p_confidence text, p_volunteered boolean DEFAULT NULL::boolean, p_band text DEFAULT NULL::text, p_testable boolean DEFAULT NULL::boolean, p_archetype text DEFAULT NULL::text, p_contested_with text DEFAULT NULL::text, p_notes text DEFAULT NULL::text, p_src jsonb DEFAULT NULL::jsonb) RETURNS text
+CREATE FUNCTION ei.record_expectation(p_org uuid, p_session uuid, p_node text, p_kind text, p_statement text, p_held_by text, p_confidence text, p_volunteered boolean DEFAULT NULL::boolean, p_band text DEFAULT NULL::text, p_testable boolean DEFAULT NULL::boolean, p_archetype text DEFAULT NULL::text, p_contested_with text DEFAULT NULL::text, p_notes text DEFAULT NULL::text, p_src jsonb DEFAULT NULL::jsonb, p_criterion text DEFAULT NULL::text) RETURNS text
     LANGUAGE plpgsql
     AS $$
 declare v_node uuid; v_holder uuid; v_against uuid; v_exp uuid;
@@ -747,14 +980,26 @@ begin
     return 'ERROR: an AI cannot hold an expectation. AI performs, humans hold.';
   end if;
 
+  -- A criterion is the machine-checkable form of a standard, and only one kind of
+  -- standard has one. Refusing here rather than dropping it silently means the caller
+  -- finds out that what they wrote was judgement, not a test.
+  if p_criterion is not null and not (p_kind = 'output' and p_testable is true) then
+    return format('ERROR: a criterion belongs on a testable output expectation, and '
+                  'this is %s/testable=%s. Fit is judgement, threshold is relative, and '
+                  'process cannot be checked from the artefact — put it in p_notes.',
+                  p_kind, coalesce(p_testable::text, 'null'));
+  end if;
+
   v_against := ei.actor_ref(p_org, p_contested_with, p_session);
 
   insert into ei.expectation (org_id, target_type, node_id, kind, statement, band, held_by,
                               archetype_id, origin, testable, confidence, consensus,
-                              contested, contested_with, session_id, volunteered, notes)
+                              contested, contested_with, session_id, volunteered, notes,
+                              criterion)
   values (p_org, 'node', v_node, p_kind, p_statement, p_band, v_holder,
           ei.archetype_id(p_archetype), 'captured', p_testable, p_confidence, 'single',
-          v_against is not null, v_against, p_session, p_volunteered, p_notes)
+          v_against is not null, v_against, p_session, p_volunteered, p_notes,
+          p_criterion)
   returning id into v_exp;
 
   perform ei.attach_src(p_org, 'expectation', v_exp, p_src, p_session);
@@ -1353,13 +1598,21 @@ CREATE TABLE ei.expectation (
     valid_to date,
     notes text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    criterion text,
     CONSTRAINT expectation_confidence_check CHECK ((confidence = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text]))),
     CONSTRAINT expectation_consensus_check CHECK ((consensus = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text, 'single'::text]))),
+    CONSTRAINT expectation_criterion_scope CHECK (((criterion IS NULL) OR ((kind = 'output'::text) AND testable))),
     CONSTRAINT expectation_kind_check CHECK ((kind = ANY (ARRAY['output'::text, 'process'::text, 'fit'::text, 'threshold'::text]))),
     CONSTRAINT expectation_origin_check CHECK ((origin = ANY (ARRAY['captured'::text, 'authored'::text, 'composed'::text]))),
     CONSTRAINT expectation_target_type_check CHECK ((target_type = ANY (ARRAY['node'::text, 'asset'::text, 'framework'::text]))),
     CONSTRAINT one_target CHECK ((((((node_id IS NOT NULL))::integer + ((asset_id IS NOT NULL))::integer) + ((framework_id IS NOT NULL))::integer) = 1))
 );
+
+--
+-- Name: COLUMN expectation.criterion; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.expectation.criterion IS 'What must be true for this standard to be met, written so a machine can check it. Output expectations only, and only where testable is already true: fit is judgement by nature, threshold is relative, and process cannot be checked from the artefact.';
 
 --
 -- Name: framework; Type: TABLE; Schema: ei; Owner: -
@@ -1622,6 +1875,166 @@ CREATE VIEW ei.v_actor_duplicates AS
   ORDER BY o.name, s.name;
 
 --
+-- Name: v_node_autonomy; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_node_autonomy AS
+ WITH b AS (
+         SELECT n.id AS node_id,
+            n.org_id,
+            n.name,
+            n.owner_actor_id,
+            bd.kind,
+            bd.testable,
+            bd.criterion,
+            bd.contested,
+            bd.freshness,
+            bd.inherited
+           FROM (ei.node n
+             LEFT JOIN LATERAL ei.binding(n.id) bd(node_id, expectation_id, kind, statement, criterion, band, testable, confidence, contested, held_by, held_by_id, contested_with, origin_node_id, origin_node_name, inherited, distance, last_confirmed, freshness) ON (true))
+        ), agg AS (
+         SELECT b.node_id,
+            b.org_id,
+            b.name,
+            b.owner_actor_id,
+            count(b.kind) AS binding_expectations,
+            count(*) FILTER (WHERE (b.kind = 'output'::text)) AS outputs,
+            count(*) FILTER (WHERE ((b.kind = 'output'::text) AND (b.testable IS NOT TRUE))) AS outputs_not_testable,
+            count(*) FILTER (WHERE ((b.kind = 'output'::text) AND (b.criterion IS NOT NULL))) AS outputs_with_criterion,
+            count(*) FILTER (WHERE ((b.kind = 'output'::text) AND (b.criterion IS NULL))) AS outputs_without_criterion,
+            count(*) FILTER (WHERE ((b.kind = 'fit'::text) AND (b.testable IS NOT TRUE))) AS fit_judgement,
+            count(*) FILTER (WHERE (b.kind = 'fit'::text)) AS fits,
+            count(*) FILTER (WHERE b.contested) AS contested_binding,
+            count(*) FILTER (WHERE (b.freshness = 'stale'::text)) AS stale_binding
+           FROM b
+          GROUP BY b.node_id, b.org_id, b.name, b.owner_actor_id
+        ), inputs AS (
+         SELECT x.to_node AS node_id,
+            (count(*) FILTER (WHERE (a.format = 'unstructured'::text)))::integer AS unstructured_inputs,
+            (count(*) FILTER (WHERE (x.edge_type = 'authorising'::text)))::integer AS gates_in
+           FROM (ei.edge x
+             LEFT JOIN ei.asset a ON ((a.id = x.asset_id)))
+          GROUP BY x.to_node
+        )
+ SELECT g.node_id,
+    g.org_id,
+    g.name AS node_name,
+    own.name AS owner,
+    g.binding_expectations,
+    g.outputs,
+    g.outputs_not_testable,
+    g.outputs_with_criterion,
+    g.outputs_without_criterion,
+    g.fit_judgement,
+    g.contested_binding,
+    g.stale_binding,
+    COALESCE(i.unstructured_inputs, 0) AS unstructured_inputs,
+    COALESCE(i.gates_in, 0) AS gates_in,
+        CASE
+            WHEN ((g.binding_expectations = 0) OR (g.outputs = 0)) THEN 'unmapped'::text
+            WHEN ((g.outputs_not_testable > 0) OR (g.fit_judgement > 0)) THEN 'human_only'::text
+            WHEN ((g.contested_binding > 0) OR (COALESCE(i.unstructured_inputs, 0) > 0) OR (g.owner_actor_id IS NULL) OR (g.stale_binding > 0) OR (g.outputs_without_criterion > 0) OR (COALESCE(i.gates_in, 0) > 0)) THEN 'assist'::text
+            ELSE 'autonomous'::text
+        END AS grade,
+    array_remove(ARRAY[
+        CASE
+            WHEN (g.binding_expectations = 0) THEN 'nothing is recorded as binding here'::text
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN ((g.outputs = 0) AND (g.binding_expectations > 0)) THEN 'no output expectation — nothing states what the thing must be'::text
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (g.outputs_not_testable > 0) THEN (g.outputs_not_testable || ' output standard(s) nobody can fail against'::text)
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (g.fit_judgement > 0) THEN (g.fit_judgement || ' inherited constraint(s) that are judgement, not tests'::text)
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (g.contested_binding > 0) THEN (g.contested_binding || ' contested standard(s) — no settled answer to work to'::text)
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (COALESCE(i.unstructured_inputs, 0) > 0) THEN (i.unstructured_inputs || ' unstructured input(s) capping what can be relied on'::text)
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (g.owner_actor_id IS NULL) THEN 'no owner, so nobody can accept or reject the result'::text
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (g.stale_binding > 0) THEN (g.stale_binding || ' standard(s) not confirmed in over a year'::text)
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (COALESCE(i.gates_in, 0) > 0) THEN 'a sign-off gates this work'::text
+            ELSE NULL::text
+        END,
+        CASE
+            WHEN (g.outputs_without_criterion > 0) THEN (g.outputs_without_criterion || ' output standard(s) with no written test — a machine cannot check its own work against a sentence'::text)
+            ELSE NULL::text
+        END], NULL::text) AS reasons,
+        CASE
+            WHEN ((g.binding_expectations = 0) OR (g.outputs = 0)) THEN 'Do not act. Nothing here states what the output must be.'::text
+            WHEN ((g.outputs_not_testable > 0) OR (g.fit_judgement > 0)) THEN 'A human decides acceptance here: what binds this work is judgement, not a test.'::text
+            WHEN (g.contested_binding > 0) THEN 'Two people hold different standards here and nobody has settled it. Ask the arbiter before acting, not after.'::text
+            WHEN (g.owner_actor_id IS NULL) THEN 'Nobody answers for this work, so nobody can accept the result. Find the owner first.'::text
+            WHEN (COALESCE(i.gates_in, 0) > 0) THEN 'A sign-off gates this work. Produce, then stop at the gate.'::text
+            WHEN (COALESCE(i.unstructured_inputs, 0) > 0) THEN 'The inputs are unstructured, so the output is only as good as the reading. A human should check it before it is relied on.'::text
+            WHEN (g.stale_binding > 0) THEN 'The standards here have not been confirmed in over a year. Re-check before treating them as current.'::text
+            WHEN (g.outputs_without_criterion > 0) THEN 'The standard here is testable but the test is not written down, so a person has to be the one checking. Writing the criterion is what changes that.'::text
+            ELSE 'The standards here are testable, the inputs are structured, and someone can accept the result.'::text
+        END AS human_call
+   FROM ((agg g
+     LEFT JOIN ei.actor own ON ((own.id = g.owner_actor_id)))
+     LEFT JOIN inputs i ON ((i.node_id = g.node_id)));
+
+--
+-- Name: VIEW v_node_autonomy; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_node_autonomy IS 'How much autonomy each node supports, computed from what binds it rather than from anyone''s opinion. The ladder: unmapped (nothing states what the output must be), human_only (what binds it is judgement), assist (testable, but contested, gated, unowned, stale or fed by unstructured input), autonomous. reasons names every downgrade, so the grade is arguable rather than oracular — and every reason is a piece of work that would raise it.';
+
+--
+-- Name: v_autonomy; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_autonomy AS
+ SELECT a.node_id,
+    a.org_id,
+    a.node_name,
+    a.owner,
+    a.binding_expectations,
+    a.outputs,
+    a.outputs_not_testable,
+    a.outputs_with_criterion,
+    a.outputs_without_criterion,
+    a.fit_judgement,
+    a.contested_binding,
+    a.stale_binding,
+    a.unstructured_inputs,
+    a.gates_in,
+    a.grade,
+    a.reasons,
+    a.human_call,
+    (d.node_id IS NOT NULL) AS overridden,
+    COALESCE((d.autonomy ->> 'grade'::text), a.grade) AS effective_grade,
+    COALESCE(d.human_call, a.human_call) AS effective_human_call,
+    (d.autonomy ->> 'by'::text) AS overridden_by,
+    (d.autonomy ->> 'why'::text) AS override_reason
+   FROM (ei.v_node_autonomy a
+     LEFT JOIN ei.derived_draft d ON (((d.node_id = a.node_id) AND (d.computed = false))));
+
+--
+-- Name: VIEW v_autonomy; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_autonomy IS 'The autonomy call a system should act on: computed, unless a named person has overridden it. Read this one; read v_node_autonomy when you want the graph''s own answer regardless of what anybody decided about it.';
+
+--
 -- Name: v_citations; Type: VIEW; Schema: ei; Owner: -
 --
 
@@ -1829,6 +2242,39 @@ CREATE VIEW ei.v_expectation AS
      LEFT JOIN ei.department d ON ((d.id = a.department_id)))
      LEFT JOIN ei.archetype ar ON ((ar.id = e.archetype_id)))
   WHERE (e.valid_to IS NULL);
+
+--
+-- Name: v_expectation_currency; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_expectation_currency AS
+ SELECT e.id AS expectation_id,
+    e.org_id,
+    e.node_id,
+    GREATEST((e.created_at)::date, COALESCE(s.conducted_at, (e.created_at)::date), COALESCE(( SELECT max(COALESCE(ev.source_date, (ev.captured_at)::date)) AS max
+           FROM ei.evidence ev
+          WHERE ((ev.target_type = 'expectation'::text) AND (ev.target_id = e.id))), (e.created_at)::date)) AS last_confirmed,
+    (CURRENT_DATE - GREATEST((e.created_at)::date, COALESCE(s.conducted_at, (e.created_at)::date), COALESCE(( SELECT max(COALESCE(ev.source_date, (ev.captured_at)::date)) AS max
+           FROM ei.evidence ev
+          WHERE ((ev.target_type = 'expectation'::text) AND (ev.target_id = e.id))), (e.created_at)::date))) AS age_days,
+        CASE
+            WHEN ((CURRENT_DATE - GREATEST((e.created_at)::date, COALESCE(s.conducted_at, (e.created_at)::date), COALESCE(( SELECT max(COALESCE(ev.source_date, (ev.captured_at)::date)) AS max
+               FROM ei.evidence ev
+              WHERE ((ev.target_type = 'expectation'::text) AND (ev.target_id = e.id))), (e.created_at)::date))) <= 90) THEN 'fresh'::text
+            WHEN ((CURRENT_DATE - GREATEST((e.created_at)::date, COALESCE(s.conducted_at, (e.created_at)::date), COALESCE(( SELECT max(COALESCE(ev.source_date, (ev.captured_at)::date)) AS max
+               FROM ei.evidence ev
+              WHERE ((ev.target_type = 'expectation'::text) AND (ev.target_id = e.id))), (e.created_at)::date))) <= 365) THEN 'ageing'::text
+            ELSE 'stale'::text
+        END AS freshness
+   FROM (ei.expectation e
+     LEFT JOIN ei.session s ON ((s.id = e.session_id)))
+  WHERE (e.valid_to IS NULL);
+
+--
+-- Name: VIEW v_expectation_currency; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_expectation_currency IS 'When a standard was last confirmed by anything — the sweep that wrote it, the session it came from, or the most recent evidence attached to it — and how old that makes it. valid_to says a standard has been retired; this says nobody has looked at it in a year, which is the more common way a map becomes confidently wrong.';
 
 --
 -- Name: v_node_leverage; Type: VIEW; Schema: ei; Owner: -
@@ -2120,6 +2566,37 @@ CREATE VIEW ei.v_stage_readiness AS
   GROUP BY org_id, stage, stage_name;
 
 --
+-- Name: v_threshold_context; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_threshold_context AS
+ SELECT n.id AS node_id,
+    n.org_id,
+    n.name AS node_name,
+    par.id AS parent_id,
+    par.name AS parent_name,
+    t.band,
+    a.name AS held_by,
+    (( SELECT count(*) AS count
+           FROM ei.node_parent sp
+          WHERE (sp.parent_id = par.id)))::integer AS siblings,
+    (( SELECT count(*) AS count
+           FROM (ei.node_parent sp
+             JOIN ei.expectation se ON ((se.node_id = sp.child_id)))
+          WHERE ((sp.parent_id = par.id) AND (se.kind = 'threshold'::text) AND (se.valid_to IS NULL) AND (se.band = t.band))))::integer AS siblings_same_band
+   FROM ((((ei.node n
+     JOIN ei.node_parent np ON ((np.child_id = n.id)))
+     JOIN ei.node par ON ((par.id = np.parent_id)))
+     JOIN ei.expectation t ON (((t.node_id = n.id) AND (t.kind = 'threshold'::text) AND (t.valid_to IS NULL))))
+     LEFT JOIN ei.actor a ON ((a.id = t.held_by)));
+
+--
+-- Name: VIEW v_threshold_context; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_threshold_context IS 'A threshold read against the sibling set it allocates within. "High" on every node under one parent is not a ranking, it is a wish — siblings_same_band is what makes that visible rather than flattering.';
+
+--
 -- Name: workflow_fact; Type: TABLE; Schema: ei; Owner: -
 --
 
@@ -2131,6 +2608,144 @@ CREATE TABLE ei.workflow_fact (
     value text NOT NULL,
     captured_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
+--
+-- Name: autonomy; Type: VIEW; Schema: ei_client; Owner: -
+--
+
+CREATE VIEW ei_client.autonomy AS
+ SELECT node_id,
+    node_name,
+    owner,
+    effective_grade AS grade,
+    effective_human_call AS human_call,
+    reasons,
+    overridden,
+    binding_expectations,
+    outputs,
+    outputs_with_criterion,
+    outputs_without_criterion,
+    contested_binding,
+    stale_binding,
+    unstructured_inputs,
+    gates_in
+   FROM ei.v_autonomy a
+  WHERE (org_id = ei.current_org());
+
+--
+-- Name: VIEW autonomy; Type: COMMENT; Schema: ei_client; Owner: -
+--
+
+COMMENT ON VIEW ei_client.autonomy IS 'How much autonomy each node supports and, when the answer is less than full, exactly why. An agent reads grade to decide whether to act and reasons to explain itself.';
+
+--
+-- Name: binding; Type: VIEW; Schema: ei_client; Owner: -
+--
+
+CREATE VIEW ei_client.binding AS
+ SELECT b.node_id,
+    n.name AS node_name,
+    b.kind,
+    b.statement,
+    b.criterion,
+    b.band,
+    b.testable,
+    b.confidence,
+    b.contested,
+    b.held_by,
+    b.contested_with,
+    b.origin_node_name,
+    b.inherited,
+    b.distance,
+    b.last_confirmed,
+    b.freshness
+   FROM (ei.node n
+     JOIN LATERAL ei.binding(n.id) b(node_id, expectation_id, kind, statement, criterion, band, testable, confidence, contested, held_by, held_by_id, contested_with, origin_node_id, origin_node_name, inherited, distance, last_confirmed, freshness) ON (true))
+  WHERE (n.org_id = ei.current_org());
+
+--
+-- Name: VIEW binding; Type: COMMENT; Schema: ei_client; Owner: -
+--
+
+COMMENT ON VIEW ei_client.binding IS 'What must be satisfied at each node, inherited fit included. The statement and, where one exists, the machine-checkable criterion — never the note we wrote about it.';
+
+--
+-- Name: dependency; Type: VIEW; Schema: ei_client; Owner: -
+--
+
+CREATE VIEW ei_client.dependency AS
+ SELECT x.id AS edge_id,
+    x.from_node,
+    src.name AS from_name,
+    x.to_node,
+    dst.name AS to_name,
+    x.edge_type,
+    a.name AS asset,
+    a.format AS asset_format,
+    x.confidence
+   FROM (((ei.edge x
+     JOIN ei.node src ON ((src.id = x.from_node)))
+     JOIN ei.node dst ON ((dst.id = x.to_node)))
+     LEFT JOIN ei.asset a ON ((a.id = x.asset_id)))
+  WHERE (x.org_id = ei.current_org());
+
+--
+-- Name: interrupt; Type: VIEW; Schema: ei_client; Owner: -
+--
+
+CREATE VIEW ei_client.interrupt AS
+ SELECT n.id AS node_id,
+    n.name AS node_name,
+    r.reason,
+    t.actor_name,
+    t.basis
+   FROM ((ei.node n
+     CROSS JOIN ( VALUES ('acceptance'::text), ('contested'::text), ('gate'::text)) r(reason))
+     JOIN LATERAL ei.interrupt_target(n.id, r.reason) t(actor_id, actor_name, basis) ON (true))
+  WHERE (n.org_id = ei.current_org());
+
+--
+-- Name: VIEW interrupt; Type: COMMENT; Schema: ei_client; Owner: -
+--
+
+COMMENT ON VIEW ei_client.interrupt IS 'Who to stop and ask at each node, by the kind of decision. A null actor with a basis is an answer too: it means nobody in the graph is above the argument.';
+
+--
+-- Name: node; Type: VIEW; Schema: ei_client; Owner: -
+--
+
+CREATE VIEW ei_client.node AS
+ SELECT n.id AS node_id,
+    n.key,
+    n.name,
+    n.purpose,
+    own.name AS owner,
+    perf.name AS performed_by,
+    d.name AS department,
+    par.id AS parent_id,
+    par.name AS parent_name
+   FROM (((((ei.node n
+     LEFT JOIN ei.actor own ON ((own.id = n.owner_actor_id)))
+     LEFT JOIN ei.actor perf ON ((perf.id = n.performed_by)))
+     LEFT JOIN ei.department d ON ((d.id = n.department_id)))
+     LEFT JOIN ei.node_parent np ON ((np.child_id = n.id)))
+     LEFT JOIN ei.node par ON ((par.id = np.parent_id)))
+  WHERE (n.org_id = ei.current_org());
+
+--
+-- Name: threshold_context; Type: VIEW; Schema: ei_client; Owner: -
+--
+
+CREATE VIEW ei_client.threshold_context AS
+ SELECT node_id,
+    node_name,
+    parent_name,
+    band,
+    held_by,
+    siblings,
+    siblings_same_band
+   FROM ei.v_threshold_context
+  WHERE (org_id = ei.current_org());
 
 --
 -- Name: archetype_example archetype_example_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
@@ -2907,10 +3522,76 @@ ALTER TABLE ONLY ei.workflow_fact
     ADD CONSTRAINT workflow_fact_org_id_fkey FOREIGN KEY (org_id) REFERENCES ei.org(id) ON DELETE CASCADE;
 
 --
+-- Name: document; Type: ROW SECURITY; Schema: ei; Owner: -
+--
+
+ALTER TABLE ei.document ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: invite_gap; Type: ROW SECURITY; Schema: ei; Owner: -
+--
+
+ALTER TABLE ei.invite_gap ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: passage; Type: ROW SECURITY; Schema: ei; Owner: -
+--
+
+ALTER TABLE ei.passage ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: SCHEMA ei_client; Type: ACL; Schema: -; Owner: -
+--
+
+GRANT USAGE ON SCHEMA ei_client TO ei_client_reader;
+
+--
+-- Name: TABLE autonomy; Type: ACL; Schema: ei_client; Owner: -
+--
+
+GRANT SELECT ON TABLE ei_client.autonomy TO ei_client_reader;
+
+--
+-- Name: TABLE binding; Type: ACL; Schema: ei_client; Owner: -
+--
+
+GRANT SELECT ON TABLE ei_client.binding TO ei_client_reader;
+
+--
+-- Name: TABLE dependency; Type: ACL; Schema: ei_client; Owner: -
+--
+
+GRANT SELECT ON TABLE ei_client.dependency TO ei_client_reader;
+
+--
+-- Name: TABLE interrupt; Type: ACL; Schema: ei_client; Owner: -
+--
+
+GRANT SELECT ON TABLE ei_client.interrupt TO ei_client_reader;
+
+--
+-- Name: TABLE node; Type: ACL; Schema: ei_client; Owner: -
+--
+
+GRANT SELECT ON TABLE ei_client.node TO ei_client_reader;
+
+--
+-- Name: TABLE threshold_context; Type: ACL; Schema: ei_client; Owner: -
+--
+
+GRANT SELECT ON TABLE ei_client.threshold_context TO ei_client_reader;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: ei_client; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA ei_client GRANT SELECT ON TABLES TO ei_client_reader;
+
+--
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 3uzcstVbucPJ5t22KgdkDRwa7H7pKNWvT6hJL4v1tEI2rH93d5jIonRMDdnUvQ8
+\unrestrict VZ8U6k6qdiFGfIgXaHe7SH3VhpKQUoVH16V0tbzdkD2ysTf5xluTNb31AATf09G
 
 
 -- ── seed rows ────────────────────────────────────────────────────────────────
@@ -2919,7 +3600,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump
 --
 
-\restrict aERxQaPoSe4PZKYKxggFs2BdUOFA79MPDYMTaGlmtlTsLMFE6NPdDADzRjtVYnw
+\restrict U2iIoOhgDlnr6ZC7Gvxqjv14nfy5iVYc8KUgdPDc6fJNnY3mNyH6fZKIWhwPB7D
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -2980,5 +3661,5 @@ thisisrupture.com
 -- PostgreSQL database dump complete
 --
 
-\unrestrict aERxQaPoSe4PZKYKxggFs2BdUOFA79MPDYMTaGlmtlTsLMFE6NPdDADzRjtVYnw
+\unrestrict U2iIoOhgDlnr6ZC7Gvxqjv14nfy5iVYc8KUgdPDc6fJNnY3mNyH6fZKIWhwPB7D
 

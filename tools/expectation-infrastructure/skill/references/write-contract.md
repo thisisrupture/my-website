@@ -94,7 +94,7 @@ ei.record_workflow_fact(p_org, p_session, p_workflow, p_key, p_value, p_src)
 ```sql
 ei.record_expectation(p_org, p_session, p_node, p_kind, p_statement, p_held_by,
                       p_confidence, p_volunteered, p_band, p_testable,
-                      p_archetype, p_contested_with, p_notes, p_src)
+                      p_archetype, p_contested_with, p_notes, p_src, p_criterion)
   -- p_kind: output | process | fit | threshold
   -- p_held_by is a person's name. An AI actor cannot hold one — AI performs,
   --   humans hold — and the function refuses.
@@ -103,6 +103,13 @@ ei.record_expectation(p_org, p_session, p_node, p_kind, p_statement, p_held_by,
   -- p_testable: can the holder say what would fail? If not, that node is judgement
   --   and pointing AI at it is how you lose trust. It's the most useful single
   --   field for the readiness read, so set it when the source supports it.
+  -- p_criterion is the machine-checkable form of the standard: what must be true for
+  --   it to be met, written so something other than a person could check it. Output
+  --   expectations only, and only where p_testable is true — the function refuses it
+  --   anywhere else, because fit is judgement, threshold is relative and process
+  --   cannot be checked from the artefact. Write one only when the source gives you
+  --   the test ("every figure carries a source and a date"), never by inventing one
+  --   from the statement.
 ```
 
 ### Documents
@@ -143,6 +150,40 @@ select * from ei.v_citations where org_id = '…uuid…' and is_our_own_writing;
 That last one is worth running before any report: it lists the rows whose support is a
 Rupture document. Every one of them is a synthesis, and any that is attributed to a
 client actor is a defect to fix rather than a nuance to explain in a footnote.
+
+## Reading what you wrote
+
+Four reads, and the first is the one that changes how you think about the graph.
+
+```sql
+select kind, statement, criterion, testable, contested, held_by,
+       origin_node_name, inherited, distance, freshness
+  from ei.binding('<node uuid>');
+```
+
+**`ei.binding` is not "the expectations on this node".** It is everything binding it,
+which includes every `fit` constraint from every ancestor — because fit inherits
+absolutely downward, and a constraint stated once at the top binds work three levels
+below it that has never heard of it. Reading `ei.expectation` directly gives you what
+somebody typed here, which is not the same answer and is never the whole one.
+
+```sql
+select node_name, grade, reasons, human_call from ei.v_autonomy where org_id = '…';
+select * from ei.interrupt_target('<node uuid>', 'contested');
+select * from ei.v_threshold_context where org_id = '…';
+```
+
+`v_autonomy` grades every node — autonomous, assist, human_only, unmapped — from what
+binds it. It is computed on read, so it cannot drift from the graph, and `reasons` names
+every downgrade. `interrupt_target` answers *who do I stop and ask*, for one of three
+kinds of decision: `acceptance` (the owner), `contested` (the arbiter, climbing past
+anyone party to the argument), `gate` (whoever signs off the authorising work). A null
+actor with a basis is an answer too — it means nobody in the graph is above the argument.
+
+Never write an autonomy grade as a fact you worked out. If you disagree with the computed
+one, `ei.record_autonomy_override` exists and it records the computed value, your name and
+your reason alongside the override — an override that hides what the graph said is
+indistinguishable from the graph being wrong.
 
 ### Beliefs (audit answers)
 

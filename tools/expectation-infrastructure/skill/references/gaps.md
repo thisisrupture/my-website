@@ -165,6 +165,29 @@ expectations — dense enough that interviewing the two people either side of th
 handoff would pay. Operations has four nodes and no owners; an interview there returns
 org chart, not expectations. Leave it until the sweep or a session gives it some shape.*
 
+Then the reading he actually wants, which is not "how much have we captured" but **what
+could now be pointed at AI, and what must not be**:
+
+```sql
+select node_name, grade, owner, reasons
+  from ei.v_autonomy
+ where org_id = '…'
+ order by array_position(array['autonomous','assist','human_only','unmapped'], grade),
+          node_name;
+```
+
+Four grades, computed from what binds each node rather than from anyone's opinion:
+**autonomous** (testable standards, structured inputs, an owner who can accept the
+result), **assist** (a person decides whether it passes), **human_only** (what binds it
+is judgement — the interruption boundary), **unmapped** (nothing states what the output
+must be, so nothing can be pointed at it).
+
+`reasons` is the useful column. Every entry is both an explanation and a piece of work:
+*"2 unstructured input(s)"* is a procurement fix, *"1 contested standard"* is a decision
+somebody has to be given, *"testable, but no criterion written"* is fifteen minutes with
+the owner. Say which are worth doing, and never give a grade without its reasons — a bare
+grade reads as a verdict, and it is an argument.
+
 Depth is measurable. Breadth never is — you cannot know what you haven't heard of, and
 the only honest signal is saturation: new sources stop producing new nodes and edges. If
 the last two runs added nothing new to an area, say so. That's the closest thing to
