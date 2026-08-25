@@ -23,6 +23,7 @@ They are recorded there too — this folder is the readable copy.
 | 2026-08-23 | `ei_invite_scoped_to_gaps` | `invite_gap`, `v_invite_scope`; `invite.scope_note` goes |
 | 2026-08-23 | `ei_sources` | `v_sources` — every row's evidence, with hand corrections visible as corrections |
 | 2026-08-23 | `ei_org_recording_tag` | `org.recording_tag`, unique — recordings carry no domain, so the title is the handle |
+| 2026-08-25 | `ei_arbiter_and_scope` | `decision_unowned` asks who could arbitrate, not who signs off; coverage falls back to the owner's department |
 
 ## Running the app without Supabase
 
@@ -34,7 +35,7 @@ exercised end to end:
 initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-p 5432" start
 createdb eitest && psql -d eitest -f db/schema.sql
 DATABASE_URL="postgresql://postgres@127.0.0.1:5432/eitest" uvicorn app.main:app
-python3 tests/check.py          # 41 checks over the write path, seconds, no API calls
+python3 tests/check.py          # 47 checks over the write path, seconds, no API calls
 ```
 
 Regenerate `schema.sql` with `./dump_schema.sh` after applying a migration. Quote

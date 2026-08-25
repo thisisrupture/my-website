@@ -161,7 +161,7 @@ principle.
 
 **Verified.** The schema loads clean into an empty Postgres and the app boots and serves
 against it. The write path's five invariants are tested directly and hold, and
-`tests/check.py` — 41 checks, seconds, no Anthropic calls — passes in full. The eight
+`tests/check.py` — 47 checks, seconds, no Anthropic calls — passes in full. The eight
 defects the first end-to-end run exposed are covered there; the story is in
 `docs/write-path-run-2026-08-23.md`.
 

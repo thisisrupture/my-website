@@ -14,7 +14,7 @@ set check_function_bodies = false;
 -- PostgreSQL database dump
 --
 
-\restrict ZcsyjGftLz1XsR4sE4qeFUPtqyXPsjNUesYcBUY5dMWxzTbMSA1U6gD0C9C3A7z
+\restrict dZOuCVtCtlZ9fNdELsAj5Ksm9vVBdmJx3ArYMYZnsgLDSitddvfufgW8oWBJGE6
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -1469,7 +1469,7 @@ CREATE VIEW ei.v_coverage_summary AS
 --
 
 CREATE VIEW ei.v_depth_by_scope AS
- SELECT COALESCE(d.name, '(unassigned)'::text) AS scope,
+ SELECT COALESCE(d.name, od.name, '(unassigned)'::text) AS scope,
     c.org_id,
     count(*) AS known_nodes,
     sum(c.expectations) AS expectations,
@@ -1479,10 +1479,18 @@ CREATE VIEW ei.v_depth_by_scope AS
     count(*) FILTER (WHERE (c.holder_departments >= 2)) AS nodes_seen_from_2plus_departments,
     count(*) FILTER (WHERE (c.owner IS NULL)) AS nodes_with_no_owner,
     sum(c.contested) AS contested
-   FROM ((ei.v_coverage c
+   FROM ((((ei.v_coverage c
      JOIN ei.node n ON ((n.id = c.node_id)))
      LEFT JOIN ei.department d ON ((d.id = n.department_id)))
-  GROUP BY COALESCE(d.name, '(unassigned)'::text), c.org_id;
+     LEFT JOIN ei.actor own ON ((own.id = n.owner_actor_id)))
+     LEFT JOIN ei.department od ON ((od.id = own.department_id)))
+  GROUP BY COALESCE(d.name, od.name, '(unassigned)'::text), c.org_id;
+
+--
+-- Name: VIEW v_depth_by_scope; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_depth_by_scope IS 'Coverage per area. A node''s scope is its own department where set, otherwise the department of whoever answers for it — ei.record_node takes no department, so without the fallback every swept node lands in one bucket and the readiness call is impossible.';
 
 --
 -- Name: v_discovery; Type: VIEW; Schema: ei; Owner: -
@@ -1577,9 +1585,9 @@ CREATE VIEW ei.v_node_leverage AS
     (c.contested)::integer AS contested,
     (c.holders)::integer AS holders,
     (n.owner_actor_id IS NULL) AS no_owner,
-    ((c.contested > 0) AND (NOT (EXISTS ( SELECT 1
-           FROM ei.edge x
-          WHERE ((x.to_node = n.id) AND (x.edge_type = 'authorising'::text)))))) AS decision_unowned,
+    ((c.contested > 0) AND ((n.owner_actor_id IS NULL) OR (EXISTS ( SELECT 1
+           FROM ei.expectation e
+          WHERE ((e.node_id = n.id) AND (e.valid_to IS NULL) AND e.contested AND ((n.owner_actor_id = e.held_by) OR (n.owner_actor_id = e.contested_with))))))) AS decision_unowned,
     ((((( SELECT count(*) AS count
            FROM downstream d
           WHERE (d.root = n.id)) + ( SELECT count(*) AS count
@@ -1590,9 +1598,9 @@ CREATE VIEW ei.v_node_leverage AS
             ELSE 0
         END) +
         CASE
-            WHEN ((c.contested > 0) AND (NOT (EXISTS ( SELECT 1
-               FROM ei.edge x
-              WHERE ((x.to_node = n.id) AND (x.edge_type = 'authorising'::text)))))) THEN 3
+            WHEN ((c.contested > 0) AND ((n.owner_actor_id IS NULL) OR (EXISTS ( SELECT 1
+               FROM ei.expectation e
+              WHERE ((e.node_id = n.id) AND (e.valid_to IS NULL) AND e.contested AND ((n.owner_actor_id = e.held_by) OR (n.owner_actor_id = e.contested_with))))))) THEN 3
             ELSE 0
         END))::integer AS leverage
    FROM (ei.node n
@@ -1602,7 +1610,7 @@ CREATE VIEW ei.v_node_leverage AS
 -- Name: VIEW v_node_leverage; Type: COMMENT; Schema: ei; Owner: -
 --
 
-COMMENT ON VIEW ei.v_node_leverage IS 'How much rides on each node: dependency reach, subtree size, contest and ownership. The components are separate columns on purpose — a rank you cannot decompose is a rank you cannot argue with.';
+COMMENT ON VIEW ei.v_node_leverage IS 'How much rides on each node: dependency reach, subtree size, contest, and whether anybody could settle a disagreement here. decision_unowned asks who could arbitrate, not who signs off — a gate on the work is not authority over the standard.';
 
 --
 -- Name: v_gaps; Type: VIEW; Schema: ei; Owner: -
@@ -1637,16 +1645,14 @@ CREATE VIEW ei.v_gaps AS
            FROM ei.v_coverage c
           WHERE ((c.expectations > 0) AND (NOT c.has_threshold))
         UNION ALL
-         SELECT c.org_id,
-            c.node_id,
-            c.key,
+         SELECT l_1.org_id,
+            l_1.node_id,
+            l_1.key,
             'contested_unowned'::text,
-            (('Who is actually allowed to settle the disagreement at "'::text || c.name) || '"?'::text),
-            'A contested expectation with no authorising edge. Nobody holds the decision, so it defaults to whoever is busiest.'::text
-           FROM ei.v_coverage c
-          WHERE ((c.contested > 0) AND (NOT (EXISTS ( SELECT 1
-                   FROM ei.edge x
-                  WHERE ((x.to_node = c.node_id) AND (x.edge_type = 'authorising'::text))))))
+            (('Who is actually allowed to settle the disagreement at "'::text || l_1.name) || '"?'::text),
+            'Two people disagree here and nobody is above the argument — either the work has no owner, or the owner is one of the people disagreeing. It gets re-argued instead of decided.'::text
+           FROM ei.v_node_leverage l_1
+          WHERE l_1.decision_unowned
         UNION ALL
          SELECT e.org_id,
             n.id,
@@ -2563,7 +2569,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ZcsyjGftLz1XsR4sE4qeFUPtqyXPsjNUesYcBUY5dMWxzTbMSA1U6gD0C9C3A7z
+\unrestrict dZOuCVtCtlZ9fNdELsAj5Ksm9vVBdmJx3ArYMYZnsgLDSitddvfufgW8oWBJGE6
 
 
 -- ── seed rows ────────────────────────────────────────────────────────────────
@@ -2572,7 +2578,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump
 --
 
-\restrict PddDqdWqq8L0wCVWDMTnpT32MsyhZphnajC7QU6lLmhNnONe4KECc8YVUm0fXD7
+\restrict zphxXAjhr9xHkr6LqsFkaV1ivwjvvHWeRDgDeR7rdKolQ9aguT6a6TSIaNhMXHm
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -2633,5 +2639,5 @@ thisisrupture.com
 -- PostgreSQL database dump complete
 --
 
-\unrestrict PddDqdWqq8L0wCVWDMTnpT32MsyhZphnajC7QU6lLmhNnONe4KECc8YVUm0fXD7
+\unrestrict zphxXAjhr9xHkr6LqsFkaV1ivwjvvHWeRDgDeR7rdKolQ9aguT6a6TSIaNhMXHm
 

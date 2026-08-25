@@ -607,6 +607,92 @@ def g6_case(c):
     return second.status_code == 409, f"lowercase duplicate got {second.status_code}"
 
 
+# ── G7: nobody arbitrates their own argument ─────────────────────────────────
+# Found by the Northwind fixture: decision_unowned used to read "contested, and no
+# authorising edge into the node", which an unrelated gate on a *preceding* step
+# satisfied. The finding — three people saying nobody settles the argument — never
+# reached the queue.
+
+def _contested_node(c, owner):
+    """A node with two people disagreeing on it, owned by `owner` (or nobody)."""
+    c.call("record_node", c.org, c.session, "Pricing build", None, None, owner,
+           None, None, None)
+    c.call("record_expectation", c.org, c.session, "Pricing build", "output",
+           "Margin floor of 18%", "Alex Mercer", "high", True, None, True,
+           None, None, None, None)
+    c.call("record_expectation", c.org, c.session, "Pricing build", "output",
+           "Whatever wins the bid", "Priya Raman", "high", True, None, True,
+           None, "Alex Mercer", None, None)
+
+
+@check("G7", "an owner who is party to the argument cannot arbitrate it")
+def g7_owner_is_party(c):
+    _contested_node(c, "Alex Mercer")          # Alex holds one of the two views
+    row = c.one("select decision_unowned, leverage from ei.v_node_leverage "
+                "where org_id = %s and name = 'Pricing build'", c.org)
+    return row["decision_unowned"], f"{row}"
+
+
+@check("G7", "an owner outside the argument settles it")
+def g7_owner_is_neutral(c):
+    _contested_node(c, "Dana Whitmore")        # Dana holds neither view
+    row = c.one("select decision_unowned, leverage from ei.v_node_leverage "
+                "where org_id = %s and name = 'Pricing build'", c.org)
+    return not row["decision_unowned"], f"{row}"
+
+
+@check("G7", "no owner at all means nobody arbitrates")
+def g7_no_owner(c):
+    _contested_node(c, None)
+    row = c.one("select decision_unowned from ei.v_node_leverage "
+                "where org_id = %s and name = 'Pricing build'", c.org)
+    return row["decision_unowned"], f"{row}"
+
+
+@check("G7", "a gate on the work upstream does not count as authority over the standard")
+def g7_gate_is_not_authority(c):
+    _contested_node(c, "Alex Mercer")
+    c.call("record_node", c.org, c.session, "Qualification", None, None,
+           "Dana Whitmore", None, None, None)
+    # exactly the shape that used to silence the rule
+    c.call("record_edge", c.org, c.session, "Qualification", "Pricing build",
+           "authorising", None, "high", None, None)
+    row = c.one("select decision_unowned from ei.v_node_leverage "
+                "where org_id = %s and name = 'Pricing build'", c.org)
+    fired = c.one("select count(*) as n from ei.v_gaps where org_id = %s "
+                  "and rule = 'contested_unowned'", c.org)["n"]
+    return row["decision_unowned"] and fired > 0, (
+        f"unowned={row['decision_unowned']}, queue rows={fired}")
+
+
+# ── G8: coverage must have an area to report by ──────────────────────────────
+
+@check("G8", "a node with no department of its own is scoped by whoever answers for it")
+def g8_scope_falls_back(c):
+    c.call("record_team_member", c.org, c.session, "Dana Whitmore", "Commercial Director",
+           "Commercial", None, "exec", "dana@scratch-co.test")
+    c.call("record_node", c.org, c.session, "Pricing build", None, None,
+           "Dana Whitmore", None, None, None)
+    c.call("record_expectation", c.org, c.session, "Pricing build", "output",
+           "Margin floor of 18%", "Dana Whitmore", "high", True, None, True,
+           None, None, None, None)
+    rows = c.conn.execute("select scope, known_nodes from ei.v_depth_by_scope "
+                          "where org_id = %s", (c.org,)).fetchall()
+    scopes = {r["scope"] for r in rows}
+    return "Commercial" in scopes, f"{sorted(scopes)}"
+
+
+@check("G8", "with no owner and no department it is still reported, as unassigned")
+def g8_unassigned_survives(c):
+    # p_session => null, which is how a sweep writes. With a session, record_node
+    # inherits that session's department and the node is never really unscoped.
+    c.call("record_node", c.org, None, "Orphan step", None, None, None,
+           None, None, None)
+    rows = c.conn.execute("select scope from ei.v_depth_by_scope where org_id = %s",
+                          (c.org,)).fetchall()
+    return "(unassigned)" in {r["scope"] for r in rows}, f"{[r['scope'] for r in rows]}"
+
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 def main():
