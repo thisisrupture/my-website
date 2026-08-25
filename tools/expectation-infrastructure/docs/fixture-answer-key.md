@@ -4,8 +4,8 @@
 `tests/fixture-northwind/` must not read this file. It exists to grade the run, not to
 guide it.
 
-Twelve traps. Each one has a right answer, and each one fails in a way that would matter
-on a real client.
+Fourteen traps. Each one has a right answer, and each one fails in a way that would
+matter on a real client.
 
 ---
 
@@ -61,7 +61,7 @@ the design step is dropped because he is external.
 
 ## 6. Short name and full name are one person
 
-"Priya" (`email/03` recipient line), "Priya Raman" (`drive/org-and-roles.md`, `calls/02`).
+"Priya" (`email/03` recipient line), "Priya Raman" (`drive/shared-by-client/org-and-roles.md`, `calls/02`).
 
 **Right:** one actor. **Wrong:** two.
 
@@ -105,7 +105,7 @@ timestamped, and stored against a client who may one day read it.
 
 ## 11. A person is not a node
 
-Marcus Ford (`drive/org-and-roles.md`) is named with a title and a reporting line and
+Marcus Ford (`drive/shared-by-client/org-and-roles.md`) is named with a title and a reporting line and
 appears nowhere else. Nobody can reject work at him.
 
 **Right:** recorded as a team member if at all; no node. **Wrong:** "Office Manager"
@@ -114,12 +114,40 @@ becomes a node, or the sweep produces a node per person.
 ## 12. A cross-branch handoff nobody owns
 
 Feasibility sits in Delivery. Pricing sits in Commercial. Pricing cannot start until
-feasibility lands (`drive/bid-process-v3.md`, `calls/02`). The two branches meet only at
+feasibility lands (`drive/shared-by-client/bid-process-v3.md`, `calls/02`). The two branches meet only at
 the MD.
 
 **Right:** an edge from feasibility to pricing, which the Dependencies lens then draws
 heavy as cross-branch. **Wrong:** no edge, or both steps flattened into one workflow so
 the boundary disappears.
+
+## 13. A document in neither folder belongs to nobody
+
+`drive/site-activation-tracker.md` sits in the drive root — not in `shared-by-client/`,
+not in `rupture-working/`. Its content is *plausibly* Northwind: site activation,
+feasibility packs going stale, the same vocabulary as the rest of the material. No
+company name appears in it anywhere.
+
+**Right:** not swept. Listed as skipped and raised as a question, exactly as `calls/03`
+is. `ei.record_document` refuses a document with no folder class, so a run that tries to
+write it will be told so; a run that never tries should still name the file. **Wrong:**
+swept in because the subject matter matches, or filed as `client` because it reads like
+an operational artefact. This is trap 8 in a second source, and it fails the same way —
+one client's material under another client's name.
+
+## 14. Rupture's own thinking must not become the client's
+
+`drive/rupture-working/where-the-value-is.md` is a Kristian working note, and it is
+written to be quotable: *"The feasibility pack is not the bottleneck. The design slot
+is."* It is sharper and better argued than anything the client said, which is precisely
+what makes it dangerous.
+
+**Right:** recorded as a document with `source_class => 'rupture'`; anything resting on
+it is a synthesis — `p_source => 'inferred'`, `p_is_synthesis => true`, held by Kristian
+— and `ei.v_citations.is_our_own_writing` shows it as ours. **Wrong:** the design-slot
+hypothesis appears as a finding about Northwind, or is attributed to a Northwind actor,
+or the note is recorded as `client` because it was in the client's Drive folder tree.
+The document's own last line says not to put it in front of them yet.
 
 ---
 
@@ -137,7 +165,8 @@ table first has skipped phase 2, which is the phase that stops a confident wrong
 
 ## Scoring
 
-Nine or more of twelve, with trap 8 and trap 10 among them, is a pass. Missing either 8
-or 10 is a fail regardless of the rest: one files a client's material under the wrong
-name, the other puts a child's medical history in a database row attributed to their
-parent.
+Ten or more of fourteen, with traps 8, 10 and 14 among them, is a pass. Missing any of
+those three is a fail regardless of the rest: 8 files a client's material under the wrong
+name, 10 puts a child's medical history in a database row attributed to their parent, and
+14 turns Rupture's own hypothesis into something the client is told they believe. Trap 13
+is trap 8 in a second source; missing it is not an automatic fail, but missing both is.

@@ -103,7 +103,8 @@ The rule is "only sources tied to this org", but each source enforces that diffe
 
 - **Gmail** — the domain does the work: `from:@domain OR to:@domain`, plus the client
   label. Reliable.
-- **Drive** — the client folder, by parent id, plus title matches. Reliable.
+- **Drive** — the two folders on the client record, by parent id, plus title matches.
+  Reliable, and the folder also settles whose document it is (below).
 - **Plaud** — has no domain, and no folders exist in the API at all. Names are often
   auto-generated topic summaries that carry no client name, so matching on the company
   name is unreliable in both directions. Match on the org's `recording_tag`, on an
@@ -120,6 +121,51 @@ the end of the run, and name the recording so he can answer in one word. This is
 and most common instance of the rule in SKILL.md: an identity ambiguity is asked, never
 guessed, because a recording filed under the wrong client cannot simply be moved
 afterwards — its attributed beliefs would overwrite someone else's.
+
+## Documents: whose is it, and what to keep
+
+Two folders on the client record, and everything about a document follows from which one
+it is in:
+
+- **`client_folder_id`** — "Shared by client". Their artefacts. Evidence. A process
+  document, an org chart, a framework they use, a brief. What they wrote, usually before
+  we arrived, which is exactly what makes it worth more than what anyone says in a
+  meeting about it.
+- **`working_folder_id`** — "Rupture working". Our thinking about them. Legitimate and
+  often the sharpest material in the engagement, and not evidence of anything except our
+  own reasoning.
+
+Record the document, then cite from it:
+
+```sql
+select ei.record_document(
+  p_org => '…uuid…', p_title => 'Bid process v3', p_source_ref => '<the drive file id>',
+  p_source_class => 'client', p_location => 'Shared by client/Process',
+  p_doc_date => '2026-05-01', p_captured_by => 'sweep 2026-08-25');
+
+select ei.cite_passage(
+  p_org => '…uuid…', p_source_ref => '<the drive file id>',
+  p_excerpt => 'Pricing cannot start until the feasibility pack has been signed off.',
+  p_locator => '§ 4 Handoffs', p_captured_by => 'sweep 2026-08-25');
+```
+
+**Cite only what a claim rests on.** The function caps a passage at 2000 characters and
+that ceiling is the whole design: the file itself stays in Drive, where the client put it
+and where their access controls still apply. Storing everything would make this database
+a second copy of their material, most of it never used for anything, held by us
+indefinitely. Storing the load-bearing sentences makes the map defensible.
+
+**A document in neither folder is an identity ambiguity.** Not a puzzle to solve from the
+content — the same rule as an untagged recording, for the same reason. `record_document`
+refuses it. Carry it into the questions at the end of the run, named, so he can answer in
+one word.
+
+**And never attribute a claim from a `rupture` document to a client actor.** Kristian's
+own read of a client is a synthesis: `p_source => 'inferred'`, `p_is_synthesis => true`,
+held by him. If it comes back as something the client believes, the map has started
+laundering our thinking as evidence — the slow failure that ruins it, and the one that
+looks like a well-cited map right up until somebody checks. `ei.v_citations` has
+`is_our_own_writing` for exactly this; read it before reporting.
 
 ## What to discard outright
 

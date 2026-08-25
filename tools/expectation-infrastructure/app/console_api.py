@@ -62,7 +62,8 @@ def clients(_=Depends(require_console)):
 
 @router.get("/client/{org_id}")
 def client(org_id: str, _=Depends(require_console)):
-    org = fetch_one("select id, name, sector, ambition, isolation, recording_tag "
+    org = fetch_one("select id, name, sector, ambition, isolation, recording_tag, "
+                    "client_folder_id, working_folder_id "
                     "from ei.org where id = %s", (org_id,))
     if not org:
         raise HTTPException(404, "unknown client")
@@ -145,6 +146,61 @@ def set_recording_tag(org_id: str, tag: str, _=Depends(require_console)):
     if not row:
         raise HTTPException(404, "unknown client")
     return row
+
+
+class Folders(BaseModel):
+    """The two Drive folders a client's documents can come from.
+
+    Drive's equivalent of `recording_tag`: which folder a file sits in is the only
+    unambiguous statement of whether it is the client's artefact or our own thinking
+    about them, and that difference decides whether anything resting on it counts as
+    evidence. Both are optional — a client who shares nothing has no client folder — but
+    a document found outside both is a question, not a row."""
+    client_folder_id: str | None = None
+    working_folder_id: str | None = None
+
+
+@router.post("/client/{org_id}/folders")
+def set_folders(org_id: str, body: Folders, _=Depends(require_console)):
+    client_id = (body.client_folder_id or "").strip() or None
+    working_id = (body.working_folder_id or "").strip() or None
+    if client_id and client_id == working_id:
+        raise HTTPException(400, "those are the same folder — one holds what the client "
+                                 "shared, the other holds what we wrote about them")
+    row = execute("update ei.org set client_folder_id = %s, working_folder_id = %s "
+                  "where id = %s returning id, client_folder_id, working_folder_id",
+                  (client_id, working_id, org_id))
+    if not row:
+        raise HTTPException(404, "unknown client")
+    return row
+
+
+@router.get("/client/{org_id}/documents")
+def documents(org_id: str, _=Depends(require_console)):
+    """What the map has read, and how much of it rests on each thing.
+
+    `rows_resting_on_it` is the number worth looking at: a document carrying twenty rows
+    is load-bearing in a way nobody decided, and one carrying none was read and found
+    empty, which is also worth knowing before somebody reads it again."""
+    return fetch_all(
+        "select document_id, title, source_class, location, authored_by, doc_date, "
+        "source_ref, passages, rows_resting_on_it, added_at, last_seen_at "
+        "from ei.v_documents where org_id = %s "
+        "order by rows_resting_on_it desc, title", (org_id,))
+
+
+@router.get("/client/{org_id}/passages")
+def passages(org_id: str, q: str | None = None, limit: int = 100,
+             _=Depends(require_console)):
+    """Search what has already been cited, or list it."""
+    if q and q.strip():
+        return fetch_all(
+            "select title, source_class, locator, excerpt, source_ref "
+            "from ei.find_passage(%s, %s) limit %s", (org_id, q.strip(), limit))
+    return fetch_all(
+        "select d.title, d.source_class, p.locator, p.excerpt, d.source_ref "
+        "from ei.passage p join ei.document d on d.id = p.document_id "
+        "where p.org_id = %s order by p.captured_at desc limit %s", (org_id, limit))
 
 
 @router.post("/invite")

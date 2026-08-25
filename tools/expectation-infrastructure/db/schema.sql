@@ -14,7 +14,7 @@ set check_function_bodies = false;
 -- PostgreSQL database dump
 --
 
-\restrict dZOuCVtCtlZ9fNdELsAj5Ksm9vVBdmJx3ArYMYZnsgLDSitddvfufgW8oWBJGE6
+\restrict 3uzcstVbucPJ5t22KgdkDRwa7H7pKNWvT6hJL4v1tEI2rH93d5jIonRMDdnUvQ8
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -220,6 +220,53 @@ CREATE FUNCTION ei.attach_src(p_org uuid, p_target_type text, p_target_id uuid, 
 $$;
 
 --
+-- Name: cite_passage(uuid, text, text, text, text); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.cite_passage(p_org uuid, p_source_ref text, p_excerpt text, p_locator text DEFAULT NULL::text, p_captured_by text DEFAULT NULL::text) RETURNS text
+    LANGUAGE plpgsql
+    AS $$
+declare v_doc uuid; v_title text; v_class text; v uuid;
+begin
+  select id, title, source_class into v_doc, v_title, v_class
+    from ei.document
+   where org_id = p_org and lower(source_ref) = lower(btrim(coalesce(p_source_ref, '')));
+
+  if v_doc is null then
+    raise exception 'no document % for this client — record it first, so the passage '
+                    'carries a folder class and cannot be read as evidence by accident',
+                    coalesce(p_source_ref, 'null');
+  end if;
+  if coalesce(btrim(p_excerpt), '') = '' then
+    raise exception 'an empty passage cites nothing';
+  end if;
+  if length(btrim(p_excerpt)) > 2000 then
+    raise exception 'that is % characters — a passage, not a document. Cite the part '
+                    'the claim rests on; the file itself stays in Drive.',
+                    length(btrim(p_excerpt));
+  end if;
+
+  insert into ei.passage (org_id, document_id, excerpt, locator, captured_by)
+  values (p_org, v_doc, btrim(p_excerpt), p_locator, p_captured_by)
+  on conflict do nothing
+  returning id into v;
+
+  if v is null then
+    return format('already held that passage from "%s" (%s)', v_title, v_class);
+  end if;
+  return format('stored a passage from "%s" (%s)%s', v_title, v_class,
+                case when v_class = 'rupture'
+                     then ' — our own writing, so anything resting on it is a synthesis'
+                     else '' end);
+end $$;
+
+--
+-- Name: FUNCTION cite_passage(p_org uuid, p_source_ref text, p_excerpt text, p_locator text, p_captured_by text); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.cite_passage(p_org uuid, p_source_ref text, p_excerpt text, p_locator text, p_captured_by text) IS 'Store one cited passage against an already-recorded document. Deduplicates on the exact text, so re-citing the same sentence in a later sweep is not a second passage.';
+
+--
 -- Name: clean_dept_name(text); Type: FUNCTION; Schema: ei; Owner: -
 --
 
@@ -346,6 +393,28 @@ CREATE FUNCTION ei.find_node(p_org uuid, p_ref text) RETURNS uuid
    where org_id = p_org and (key = p_ref or lower(name) = lower(btrim(p_ref)))
    order by (key = p_ref) desc limit 1
 $$;
+
+--
+-- Name: find_passage(uuid, text); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.find_passage(p_org uuid, p_query text) RETURNS TABLE(document_id uuid, title text, source_class text, locator text, excerpt text, source_ref text, rank real)
+    LANGUAGE sql STABLE
+    AS $$
+  select d.id, d.title, d.source_class, p.locator, p.excerpt, d.source_ref,
+         ts_rank(p.tsv, websearch_to_tsquery('english', p_query)) as rank
+    from ei.passage p
+    join ei.document d on d.id = p.document_id
+   where p.org_id = p_org
+     and p.tsv @@ websearch_to_tsquery('english', p_query)
+   order by rank desc, d.title
+$$;
+
+--
+-- Name: FUNCTION find_passage(p_org uuid, p_query text); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.find_passage(p_org uuid, p_query text) IS 'Search what has already been cited. This is the point of storing passages: the skill can find a sentence it has seen before instead of only quoting one it happens to be reading. Always check source_class before treating a hit as something the client said.';
 
 --
 -- Name: is_external_email(uuid, text); Type: FUNCTION; Schema: ei; Owner: -
@@ -554,6 +623,73 @@ begin
    where id = v_dept returning name into v_name;
   return format('recorded department ''%s''', v_name);
 end $$;
+
+--
+-- Name: record_document(uuid, text, text, text, text, text, date, text, text); Type: FUNCTION; Schema: ei; Owner: -
+--
+
+CREATE FUNCTION ei.record_document(p_org uuid, p_title text, p_source_ref text, p_source_class text, p_location text DEFAULT NULL::text, p_mime text DEFAULT NULL::text, p_doc_date date DEFAULT NULL::date, p_authored_by text DEFAULT NULL::text, p_captured_by text DEFAULT NULL::text) RETURNS text
+    LANGUAGE plpgsql
+    AS $$
+declare v uuid; v_class text; v_existing text; v_new boolean := false;
+begin
+  if coalesce(btrim(p_source_ref), '') = '' then
+    raise exception 'a document needs the source system''s file id; without it a '
+                    'passage cannot be traced back and two copies cannot be told apart';
+  end if;
+  if coalesce(btrim(p_title), '') = '' then
+    raise exception 'a document needs a title — it is what a person reads in the report';
+  end if;
+
+  v_class := lower(btrim(coalesce(p_source_class, '')));
+  if v_class not in ('client', 'rupture') then
+    raise exception 'source_class must be client or rupture, not %. A document outside '
+                    'both folders is an identity ambiguity: ask which it is rather than '
+                    'filing it under the likelier one.', coalesce(p_source_class, 'null');
+  end if;
+
+  select id, source_class into v, v_existing
+    from ei.document
+   where org_id = p_org and lower(source_ref) = lower(btrim(p_source_ref));
+
+  if v is null then
+    insert into ei.document (org_id, source_ref, title, source_class, mime,
+                             location, authored_by, doc_date, added_by)
+    values (p_org, btrim(p_source_ref), btrim(p_title), v_class, p_mime,
+            p_location, p_authored_by, p_doc_date, p_captured_by)
+    returning id into v;
+    v_new := true;
+  else
+    -- fields fill in as they are learned; a later call never blanks an earlier one
+    update ei.document
+       set title        = coalesce(nullif(btrim(p_title), ''), title),
+           mime         = coalesce(mime, p_mime),
+           location     = coalesce(location, p_location),
+           authored_by  = coalesce(authored_by, p_authored_by),
+           doc_date     = coalesce(doc_date, p_doc_date),
+           last_seen_at = now()
+     where id = v;
+
+    -- the one field a second call must not quietly change. Which folder a document
+    -- sits in decides whether everything resting on it is evidence or our own reading,
+    -- so a disagreement about it is a finding, not a correction.
+    if v_existing is distinct from v_class then
+      return format('document "%s" is already recorded as %s, not %s — nothing changed. '
+                    'The same file cannot be the client''s artefact and our working note; '
+                    'settle which folder it belongs in first.',
+                    btrim(p_title), v_existing, v_class);
+    end if;
+  end if;
+
+  return format('%s document "%s" (%s)', case when v_new then 'recorded' else 'updated' end,
+                btrim(p_title), v_class);
+end $$;
+
+--
+-- Name: FUNCTION record_document(p_org uuid, p_title text, p_source_ref text, p_source_class text, p_location text, p_mime text, p_doc_date date, p_authored_by text, p_captured_by text); Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON FUNCTION ei.record_document(p_org uuid, p_title text, p_source_ref text, p_source_class text, p_location text, p_mime text, p_doc_date date, p_authored_by text, p_captured_by text) IS 'Find-or-create a document by its source id. Refuses a document with no folder class, because a guess there decides whether every claim resting on it counts as evidence.';
 
 --
 -- Name: record_edge(uuid, uuid, text, text, text, text, text, text, jsonb); Type: FUNCTION; Schema: ei; Owner: -
@@ -1107,6 +1243,50 @@ CREATE TABLE ei.derived_draft (
 );
 
 --
+-- Name: document; Type: TABLE; Schema: ei; Owner: -
+--
+
+CREATE TABLE ei.document (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    org_id uuid NOT NULL,
+    source_ref text NOT NULL,
+    title text NOT NULL,
+    source_class text NOT NULL,
+    mime text,
+    location text,
+    authored_by text,
+    doc_date date,
+    added_by text,
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT document_source_class_check CHECK ((source_class = ANY (ARRAY['client'::text, 'rupture'::text])))
+);
+
+--
+-- Name: TABLE document; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON TABLE ei.document IS 'A document the sweep has drawn on. One row per file, keyed on the source system''s stable id, so a passage and an evidence row point at the same thing. The file itself stays where the client put it; this records that it exists, which folder it came from and therefore whether it is evidence or our own thinking.';
+
+--
+-- Name: COLUMN document.source_ref; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.document.source_ref IS 'The source system''s stable id — a Drive file id. Matches ei.evidence.source_ref on rows whose source_type is document, which is what joins a citation to its document.';
+
+--
+-- Name: COLUMN document.source_class; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.document.source_class IS 'client = their artefact, evidence. rupture = our thinking about them, never evidence of what they believe. There is deliberately no third value: a document that belongs to neither folder is a question for Kristian, not a row.';
+
+--
+-- Name: COLUMN document.authored_by; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.document.authored_by IS 'Whoever the document says wrote it, as free text. Not an actor: a document author is often outside the client and putting them through ei.actor_id would place them in the org chart. Attribution of a belief is the expectation''s job, not the file''s.';
+
+--
 -- Name: edge; Type: TABLE; Schema: ei; Owner: -
 --
 
@@ -1291,6 +1471,8 @@ CREATE TABLE ei.org (
     ambition text,
     isolation text DEFAULT 'shared'::text NOT NULL,
     recording_tag text,
+    client_folder_id text,
+    working_folder_id text,
     CONSTRAINT org_isolation_check CHECK ((isolation = ANY (ARRAY['shared'::text, 'schema'::text, 'project'::text])))
 );
 
@@ -1299,6 +1481,18 @@ CREATE TABLE ei.org (
 --
 
 COMMENT ON COLUMN ei.org.recording_tag IS 'The token to look for in a recording title when scoping a sweep to this client. Recordings carry no domain, so this is the substitute — set by hand, matched with list_files(query = ...), and unique across orgs because a tag that matches two clients files one company''s calls under another.';
+
+--
+-- Name: COLUMN org.client_folder_id; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.org.client_folder_id IS 'Drive folder id of this client''s "Shared by client" folder — their artefacts, which are evidence. The Drive equivalent of recording_tag: set by hand, so provenance is a fact about where a file sits rather than a guess from what it says.';
+
+--
+-- Name: COLUMN org.working_folder_id; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.org.working_folder_id IS 'Drive folder id of the "Rupture working" folder — our thinking about this client. Citable, but never as something the client said.';
 
 --
 -- Name: org_context; Type: TABLE; Schema: ei; Owner: -
@@ -1330,6 +1524,40 @@ CREATE TABLE ei.org_domain (
     added_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT org_domain_shape CHECK (((domain = lower(domain)) AND (domain !~~ '%@%'::text) AND (POSITION(('.'::text) IN (domain)) > 0)))
 );
+
+--
+-- Name: passage; Type: TABLE; Schema: ei; Owner: -
+--
+
+CREATE TABLE ei.passage (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    org_id uuid NOT NULL,
+    document_id uuid NOT NULL,
+    excerpt text NOT NULL,
+    locator text,
+    captured_by text,
+    captured_at timestamp with time zone DEFAULT now() NOT NULL,
+    tsv tsvector GENERATED ALWAYS AS (to_tsvector('english'::regconfig, excerpt)) STORED,
+    CONSTRAINT passage_is_a_passage CHECK (((length(excerpt) >= 1) AND (length(excerpt) <= 2000)))
+);
+
+--
+-- Name: TABLE passage; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON TABLE ei.passage IS 'The parts of a document the map actually rests on. Only what was cited: if nobody quoted it, the file is one click away in Drive and does not need a copy here.';
+
+--
+-- Name: COLUMN passage.locator; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON COLUMN ei.passage.locator IS 'Where in the document, in whatever form the document offers: a page, a heading, a row. It is what makes a citation checkable by somebody who was not there.';
+
+--
+-- Name: CONSTRAINT passage_is_a_passage ON passage; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON CONSTRAINT passage_is_a_passage ON ei.passage IS 'A passage is a sentence and enough around it to be fair. Two thousand characters is well past that, and comfortably short of a document pasted in whole — which is the thing this table exists not to hold.';
 
 --
 -- Name: session; Type: TABLE; Schema: ei; Owner: -
@@ -1392,6 +1620,31 @@ CREATE VIEW ei.v_actor_duplicates AS
      JOIN ei.actor l ON (((l.org_id = s.org_id) AND (l.id <> s.id) AND ei.name_is_shorter_form(s.name, l.name))))
      JOIN ei.org o ON ((o.id = s.org_id)))
   ORDER BY o.name, s.name;
+
+--
+-- Name: v_citations; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_citations AS
+ SELECT e.org_id,
+    e.target_type,
+    e.target_id,
+    e.excerpt,
+    e.source_label,
+    e.source_date,
+    d.id AS document_id,
+    d.title AS document_title,
+    d.source_class,
+    (d.source_class = 'rupture'::text) AS is_our_own_writing
+   FROM (ei.evidence e
+     JOIN ei.document d ON (((d.org_id = e.org_id) AND (lower(d.source_ref) = lower(e.source_ref)))))
+  WHERE (e.source_type = 'document'::text);
+
+--
+-- Name: VIEW v_citations; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_citations IS 'Which rows rest on which documents, and whether the document was the client''s or ours. is_our_own_writing is the laundering check: a client-attributed claim whose only support is a Rupture working document has quietly become evidence of itself.';
 
 --
 -- Name: v_context_gaps; Type: VIEW; Schema: ei; Owner: -
@@ -1515,6 +1768,35 @@ CREATE VIEW ei.v_discovery AS
    FROM (ei.session s
      LEFT JOIN ei.actor a ON ((a.id = s.subject_role)))
   ORDER BY s.conducted_at;
+
+--
+-- Name: v_documents; Type: VIEW; Schema: ei; Owner: -
+--
+
+CREATE VIEW ei.v_documents AS
+ SELECT id AS document_id,
+    org_id,
+    title,
+    source_class,
+    location,
+    authored_by,
+    doc_date,
+    source_ref,
+    added_at,
+    last_seen_at,
+    (( SELECT count(*) AS count
+           FROM ei.passage p
+          WHERE (p.document_id = d.id)))::integer AS passages,
+    (( SELECT count(*) AS count
+           FROM ei.evidence e
+          WHERE ((e.org_id = d.org_id) AND (e.source_type = 'document'::text) AND (lower(e.source_ref) = lower(d.source_ref)))))::integer AS rows_resting_on_it
+   FROM ei.document d;
+
+--
+-- Name: VIEW v_documents; Type: COMMENT; Schema: ei; Owner: -
+--
+
+COMMENT ON VIEW ei.v_documents IS 'Every document the sweep has drawn on, with how much of the graph rests on it. A document carrying twenty rows is doing more work than anyone decided it should, and is worth a second read; one carrying none was read and found empty, which is also worth knowing before somebody reads it again.';
 
 --
 -- Name: v_expectation; Type: VIEW; Schema: ei; Owner: -
@@ -1914,6 +2196,13 @@ ALTER TABLE ONLY ei.derived_draft
     ADD CONSTRAINT derived_draft_pkey PRIMARY KEY (node_id);
 
 --
+-- Name: document document_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.document
+    ADD CONSTRAINT document_pkey PRIMARY KEY (id);
+
+--
 -- Name: edge edge_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
 --
 
@@ -2012,6 +2301,13 @@ ALTER TABLE ONLY ei.org
     ADD CONSTRAINT org_pkey PRIMARY KEY (id);
 
 --
+-- Name: passage passage_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.passage
+    ADD CONSTRAINT passage_pkey PRIMARY KEY (id);
+
+--
 -- Name: actor role_pkey; Type: CONSTRAINT; Schema: ei; Owner: -
 --
 
@@ -2057,6 +2353,18 @@ CREATE UNIQUE INDEX actor_org_email_uq ON ei.actor USING btree (org_id, lower(em
 --
 
 CREATE INDEX archetype_example_archetype_id_idx ON ei.archetype_example USING btree (archetype_id);
+
+--
+-- Name: document_one_per_ref; Type: INDEX; Schema: ei; Owner: -
+--
+
+CREATE UNIQUE INDEX document_one_per_ref ON ei.document USING btree (org_id, lower(source_ref));
+
+--
+-- Name: document_org_class_idx; Type: INDEX; Schema: ei; Owner: -
+--
+
+CREATE INDEX document_org_class_idx ON ei.document USING btree (org_id, source_class);
 
 --
 -- Name: edge_from_node_idx; Type: INDEX; Schema: ei; Owner: -
@@ -2136,6 +2444,18 @@ CREATE INDEX org_domain_org_idx ON ei.org_domain USING btree (org_id);
 --
 
 CREATE UNIQUE INDEX org_recording_tag_uq ON ei.org USING btree (lower(recording_tag)) WHERE (recording_tag IS NOT NULL);
+
+--
+-- Name: passage_one_per_excerpt; Type: INDEX; Schema: ei; Owner: -
+--
+
+CREATE UNIQUE INDEX passage_one_per_excerpt ON ei.passage USING btree (document_id, md5(excerpt));
+
+--
+-- Name: passage_tsv_idx; Type: INDEX; Schema: ei; Owner: -
+--
+
+CREATE INDEX passage_tsv_idx ON ei.passage USING gin (tsv);
 
 --
 -- Name: session_message_session_id_created_at_idx; Type: INDEX; Schema: ei; Owner: -
@@ -2277,6 +2597,13 @@ ALTER TABLE ONLY ei.department
 
 ALTER TABLE ONLY ei.derived_draft
     ADD CONSTRAINT derived_draft_node_id_fkey FOREIGN KEY (node_id) REFERENCES ei.node(id) ON DELETE CASCADE;
+
+--
+-- Name: document document_org_id_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.document
+    ADD CONSTRAINT document_org_id_fkey FOREIGN KEY (org_id) REFERENCES ei.org(id) ON DELETE CASCADE;
 
 --
 -- Name: edge edge_asset_id_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
@@ -2517,6 +2844,20 @@ ALTER TABLE ONLY ei.org_domain
     ADD CONSTRAINT org_domain_org_id_fkey FOREIGN KEY (org_id) REFERENCES ei.org(id) ON DELETE CASCADE;
 
 --
+-- Name: passage passage_document_id_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.passage
+    ADD CONSTRAINT passage_document_id_fkey FOREIGN KEY (document_id) REFERENCES ei.document(id) ON DELETE CASCADE;
+
+--
+-- Name: passage passage_org_id_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
+--
+
+ALTER TABLE ONLY ei.passage
+    ADD CONSTRAINT passage_org_id_fkey FOREIGN KEY (org_id) REFERENCES ei.org(id) ON DELETE CASCADE;
+
+--
 -- Name: actor role_org_id_fkey; Type: FK CONSTRAINT; Schema: ei; Owner: -
 --
 
@@ -2569,7 +2910,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump complete
 --
 
-\unrestrict dZOuCVtCtlZ9fNdELsAj5Ksm9vVBdmJx3ArYMYZnsgLDSitddvfufgW8oWBJGE6
+\unrestrict 3uzcstVbucPJ5t22KgdkDRwa7H7pKNWvT6hJL4v1tEI2rH93d5jIonRMDdnUvQ8
 
 
 -- ── seed rows ────────────────────────────────────────────────────────────────
@@ -2578,7 +2919,7 @@ ALTER TABLE ONLY ei.workflow_fact
 -- PostgreSQL database dump
 --
 
-\restrict zphxXAjhr9xHkr6LqsFkaV1ivwjvvHWeRDgDeR7rdKolQ9aguT6a6TSIaNhMXHm
+\restrict aERxQaPoSe4PZKYKxggFs2BdUOFA79MPDYMTaGlmtlTsLMFE6NPdDADzRjtVYnw
 
 -- Dumped from database version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.13 (Ubuntu 16.13-0ubuntu0.24.04.1)
@@ -2639,5 +2980,5 @@ thisisrupture.com
 -- PostgreSQL database dump complete
 --
 
-\unrestrict zphxXAjhr9xHkr6LqsFkaV1ivwjvvHWeRDgDeR7rdKolQ9aguT6a6TSIaNhMXHm
+\unrestrict aERxQaPoSe4PZKYKxggFs2BdUOFA79MPDYMTaGlmtlTsLMFE6NPdDADzRjtVYnw
 

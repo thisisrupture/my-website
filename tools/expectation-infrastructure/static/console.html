@@ -97,7 +97,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const TABS = ["Map","Gaps","Ask","Sources"];
-let CLIENTS=[], SEL=null, DATA=null, TAB="Gaps", SOURCES=null, SHOWREC=false;
+let CLIENTS=[], SEL=null, DATA=null, TAB="Gaps", SOURCES=null, DOCS=null, SHOWREC=false;
 // (node key, rule) pairs selected in Gaps and carried into Ask. A gap has no id of its
 // own — ei.v_gaps is computed — so this pair is its identity everywhere.
 let PICKED = new Set();
@@ -146,7 +146,7 @@ async function loadClients(){
 }
 
 async function select(id){
-  SEL = id; SOURCES = null;
+  SEL = id; SOURCES = null; DOCS = null;
   DATA = await (await fetch("/api/console/client/"+id)).json();
   await loadClients();
   const d = (DATA.depth||[]);
@@ -326,11 +326,21 @@ function askSection(){
 
 function sourcesSection(){
   if(SOURCES === null){
-    fetch(`/api/console/client/${SEL}/sources`).then(r=>r.json()).then(rows => {
-      SOURCES = rows; if(TAB==="Sources") render();
+    Promise.all([
+      fetch(`/api/console/client/${SEL}/sources`).then(r=>r.json()),
+      fetch(`/api/console/client/${SEL}/documents`).then(r=>r.json()),
+    ]).then(([rows, docs]) => {
+      SOURCES = rows; DOCS = docs; if(TAB==="Sources") render();
     });
     return `<div class="card"><h2>Sources</h2><p class="muted">Loading…</p></div>`;
   }
+  const docs = (DOCS||[]).map(d=>`<tr>
+    <td class="s">${esc(d.title)}${d.location?`<div class="muted">${esc(d.location)}</div>`:""}</td>
+    <td>${d.source_class==="rupture"
+      ? '<span class="corr">ours</span>' : '<span class="pill">client</span>'}</td>
+    <td>${esc(d.authored_by||"")}${d.doc_date?`<div class="muted">${esc(d.doc_date)}</div>`:""}</td>
+    <td>${d.passages}</td><td>${d.rows_resting_on_it}</td>
+  </tr>`).join("");
   const rows = SOURCES.map(s=>`<tr>
     <td class="s">${esc(s.about||"—")}<div class="muted">${esc(s.target_type)}</div></td>
     <td>${s.is_hand_correction
@@ -345,6 +355,17 @@ function sourcesSection(){
     `<option value="${esc(n.key)}">${esc(n.name)}</option>`).join("");
 
   return `<div class="card" style="margin-bottom:16px">
+    <h2>Documents the map has read</h2>
+    <p class="muted" style="margin:-6px 0 14px">Only the passages actually cited are kept
+      here; the files stay where the client put them. <b>Ours</b> means a Rupture working
+      document — citable, but never as something the client said. The last column is what
+      to watch: a document carrying a lot of rows is load-bearing in a way nobody decided.</p>
+    <table><tr><th>Document</th><th>Whose</th><th>Author</th><th>Passages held</th>
+      <th>Rows resting on it</th></tr>
+      ${docs || '<tr><td colspan="5" class="muted">No documents read yet.</td></tr>'}</table>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
     <h2>Sources — where every row came from</h2>
     <p class="muted" style="margin:-6px 0 14px">Who said it, in which session, and whether
       it is evidence at all. A correction you made by hand shows as exactly that, which is
@@ -399,6 +420,18 @@ function clientRecord(){
     <p class="muted" style="margin-top:7px">The token a sweep looks for in a recording's
       title. A tag that matched two clients would file one company's calls under the
       other, so the database refuses a duplicate.</p>
+
+    <div class="lbl">Drive folders</div>
+    <div class="row">
+      <div><input id="fold_client" value="${esc(DATA.org.client_folder_id||"")}"
+        placeholder="Shared by client — folder id"></div>
+      <div><input id="fold_working" value="${esc(DATA.org.working_folder_id||"")}"
+        placeholder="Rupture working — folder id"></div>
+      <div style="flex:0 0 auto"><button class="ghost" id="fold_save">Save folders</button></div>
+    </div>
+    <p class="muted" style="margin-top:7px">Which folder a document sits in is what makes
+      it evidence or our own thinking, and the sweep will not guess: a file found in
+      neither comes back as a question rather than a row.</p>
 
     <div class="lbl">Departments</div>
     <table><tr><th>Name</th><th>Remit</th><th>Nodes</th></tr>${depts
@@ -516,7 +549,7 @@ function wire(){
        body: JSON.stringify({org_id:SEL, target_type:"node",
          target_id: node.node_id, note})});
     if(!r.ok) return alert((await r.json()).detail || "could not record it");
-    SOURCES = null; await select(SEL); render();
+    SOURCES = null; DOCS = null; await select(SEL); render();
   };
 
   const rec = $("#rec_save");
@@ -525,6 +558,16 @@ function wire(){
     const r = await fetch(`/api/console/client/${SEL}/recording-tag?tag=${encodeURIComponent(tag)}`,
       {method:"POST"});
     if(!r.ok) return alert((await r.json()).detail || "could not save the tag");
+    await select(SEL); render();
+  };
+
+  const fold = $("#fold_save");
+  if(fold) fold.onclick = async () => {
+    const r = await fetch(`/api/console/client/${SEL}/folders`,
+      {method:"POST", headers:{"Content-Type":"application/json"},
+       body: JSON.stringify({client_folder_id: $("#fold_client").value.trim() || null,
+                             working_folder_id: $("#fold_working").value.trim() || null})});
+    if(!r.ok) return alert((await r.json()).detail || "could not save the folders");
     await select(SEL); render();
   };
 

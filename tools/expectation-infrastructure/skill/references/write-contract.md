@@ -105,6 +105,45 @@ ei.record_expectation(p_org, p_session, p_node, p_kind, p_statement, p_held_by,
   --   field for the readiness read, so set it when the source supports it.
 ```
 
+### Documents
+
+```sql
+ei.record_document(p_org, p_title, p_source_ref, p_source_class, p_location,
+                   p_mime, p_doc_date, p_authored_by, p_captured_by)
+  -- p_source_ref is the Drive file id. It is what joins a passage and an evidence
+  --   row to the same document, so pass the id, never the file name.
+  -- p_source_class: client | rupture. No third value and no default.
+  --   'client' — out of their "Shared by client" folder. Evidence.
+  --   'rupture' — our own thinking about them. Citable, but never evidence of what
+  --   they believe. A file in neither folder is an identity ambiguity: ask.
+  -- find-or-create; a second call fills in blanks and never changes the class. Pass a
+  --   different class and it refuses and says so, because a file cannot be both.
+
+ei.cite_passage(p_org, p_source_ref, p_excerpt, p_locator, p_captured_by)
+  -- store the part of a document a claim actually rests on. Record the document first.
+  -- p_locator is where in it — a page, a heading, a row — so somebody who was not
+  --   there can check the quotation.
+  -- 2000 characters maximum, deliberately. This is not a copy of the client's Drive;
+  --   it is the passages the map rests on. The file stays where they put it, under
+  --   their access controls.
+  -- deduplicates on the exact text, so re-citing a sentence in a later run is free.
+```
+
+Cite a passage **and** pass `p_src` on the row it justifies. They do different jobs: the
+`p_src` excerpt is the justification for that one row; the passage is the sentence made
+findable, so a later run can search what has already been read rather than quoting only
+what it happens to be looking at.
+
+```sql
+select * from ei.find_passage('…uuid…', 'feasibility pack');
+select * from ei.v_documents where org_id = '…uuid…' order by rows_resting_on_it desc;
+select * from ei.v_citations where org_id = '…uuid…' and is_our_own_writing;
+```
+
+That last one is worth running before any report: it lists the rows whose support is a
+Rupture document. Every one of them is a synthesis, and any that is attributed to a
+client actor is a defect to fix rather than a nuance to explain in a footnote.
+
 ### Beliefs (audit answers)
 
 ```sql

@@ -98,12 +98,21 @@ select * from ei.resolve_org('acme.com', 'Acme Health');
 select ei.create_org('Acme Health', array['acme.com','acmehealth.co.uk'], 'Healthcare');
 ```
 
-Read `recording_tag` while you are here — it is what scopes Plaud in phase 2, and a null
-one is worth flagging at resolution rather than discovering mid-sweep:
+Read the scoping handles while you are here — they are what scope Plaud and Drive in
+phase 2, and a null one is worth flagging at resolution rather than discovering
+mid-sweep:
 
 ```sql
-select id, name, sector, recording_tag from ei.org where id = '…';
+select id, name, sector, recording_tag, client_folder_id, working_folder_id
+  from ei.org where id = '…';
 ```
+
+`recording_tag` is the token to look for in a recording's title. The two folder ids are
+the same idea for Drive: `client_folder_id` holds what the client shared — their
+artefacts, which are evidence — and `working_folder_id` holds Rupture's own thinking
+about them, which is citable but is never evidence of what the client believes. Which
+folder a file sits in is something somebody decided on purpose; what a file looks like
+from reading it is a guess.
 
 Put the resolved identity in the first line of every report you produce —
 `Acme Health (acme.com)` — so a wrong resolution is visible immediately rather than
@@ -232,6 +241,12 @@ valuable thing this produces.
 **Guessing which client a recording belongs to.** Plaud carries no domain and no folders,
 so a recording with no tag in its title is an identity ambiguity, not a puzzle to solve
 from the content. Leave it out, and ask.
+
+**Quoting a Rupture document as though the client had said it.** A working note of
+Kristian's and a process document the client wrote are both "a document" once they are
+excerpts on a page. The folder is what tells them apart, which is why
+`ei.record_document` refuses a document that belongs to neither and why nothing resting
+on a `rupture` document may be attributed to a client actor.
 
 **Re-ranking the gap queue by hand.** `v_gaps.leverage` counts the edges; you would be
 eyeballing them. Take the order and spend your judgement on whether an ask is worth

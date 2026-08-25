@@ -693,6 +693,86 @@ def g8_unassigned_survives(c):
     return "(unassigned)" in {r["scope"] for r in rows}, f"{[r['scope'] for r in rows]}"
 
 
+# ── D1: a document is evidence or it is our own thinking, never both ─────────
+
+@check("D1", "a document outside both folders is refused, not filed under the likelier one")
+def d1_refuses_unclassified(c):
+    try:
+        c.call("record_document", c.org, "Stray deck", "drive-stray-1", "unknown",
+               None, None, None, None, "test")
+        return False, "an unclassified document was accepted"
+    except Exception as exc:
+        c.conn.rollback()
+        return "client or rupture" in str(exc), str(exc).splitlines()[0][:110]
+
+
+@check("D1", "the folder class cannot be changed by a later call")
+def d1_class_is_sticky(c):
+    c.call("record_document", c.org, "Bid process v3", "drive-1", "client",
+           None, None, None, None, "test")
+    out = c.call("record_document", c.org, "Bid process v3", "drive-1", "rupture",
+                 None, None, None, None, "test")
+    held = c.one("select source_class from ei.document where org_id=%s and source_ref=%s",
+                 c.org, "drive-1")["source_class"]
+    return held == "client" and "already recorded" in out, f"{held} :: {out[:80]}"
+
+
+@check("D1", "a passage needs a document first, and the same sentence is stored once")
+def d1_passage_needs_document(c):
+    try:
+        c.call("cite_passage", c.org, "drive-404", "some sentence", None, "test")
+        return False, "a passage was stored against no document"
+    except Exception as exc:
+        c.conn.rollback()
+    c.call("record_document", c.org, "Bid process v3", "drive-1", "client",
+           None, None, None, None, "test")
+    line = "Pricing cannot start until the feasibility pack has landed."
+    c.call("cite_passage", c.org, "drive-1", line, "§ 4", "test")
+    again = c.call("cite_passage", c.org, "drive-1", line, "§ 4", "test")
+    n = c.one("select count(*) as n from ei.passage where org_id=%s", c.org)["n"]
+    return n == 1 and "already held" in again, f"{n} passage(s) :: {again[:60]}"
+
+
+@check("D1", "a whole document pasted in is refused; a passage is a passage")
+def d1_ceiling(c):
+    c.call("record_document", c.org, "Bid process v3", "drive-1", "client",
+           None, None, None, None, "test")
+    try:
+        c.call("cite_passage", c.org, "drive-1", "x" * 2100, None, "test")
+        return False, "2100 characters was accepted as a citation"
+    except Exception as exc:
+        c.conn.rollback()
+        return "not a document" in str(exc), str(exc).splitlines()[0][:110]
+
+
+@check("D1", "a cited passage can be found again by searching for it")
+def d1_findable(c):
+    c.call("record_document", c.org, "Bid process v3", "drive-1", "client",
+           None, None, None, None, "test")
+    c.call("cite_passage", c.org, "drive-1",
+           "Pricing cannot start until the feasibility pack has landed and been "
+           "signed off by Delivery.", "§ 4 Handoffs", "test")
+    hits = c.all("select title, locator from ei.find_passage(%s, %s)",
+                 c.org, "feasibility pack")
+    return len(hits) == 1, f"{[(h['title'], h['locator']) for h in hits]}"
+
+
+@check("D1", "a row resting on a Rupture document is marked as our own writing")
+def d1_laundering_visible(c):
+    # the failure this catches: Kristian's own read of a client comes back later
+    # looking like something the client said, because both are just "a document"
+    c.call("record_document", c.org, "KW first read", "drive-kw-1", "rupture",
+           None, None, None, None, "test")
+    c.conn.execute(
+        "select ei.record_node(p_org=>%s, p_session=>null, p_name=>%s, p_src=>%s::jsonb)",
+        (c.org, "Feasibility pack",
+         '{"type":"document","ref":"drive-kw-1","label":"KW first read",'
+         '"excerpt":"the design slot is the real constraint"}'))
+    row = c.one("select document_title, is_our_own_writing from ei.v_citations "
+                "where org_id=%s", c.org)
+    return bool(row and row["is_our_own_writing"]), f"{row}"
+
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 def main():

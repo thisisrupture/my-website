@@ -94,21 +94,42 @@ stopping at the first page silently truncates the richest source you have.
 
 ### Google Drive
 
+Drive has folders and, unlike Plaud, they are real in the API — so the scoping handle
+here is a folder id, and it lives on the client record beside the recording tag:
+
+```sql
+select client_folder_id, working_folder_id from ei.org where id = '…';
+```
+
 ```
 mcp__Google_Drive__search_files
-  query: "fullText contains 'Acme Health'"
+  query: "'<client_folder_id>' in parents"
 mcp__Google_Drive__search_files
-  query: "title contains 'Acme'"
+  query: "'<working_folder_id>' in parents"
+mcp__Google_Drive__search_files
+  query: "fullText contains 'Acme Health'"      # what sits outside both folders
 ```
+
+The two folders are not an organising nicety. **Shared by client** holds their artefacts,
+which are evidence; **Rupture working** holds our thinking about them, which is not.
+Whether a claim can be attributed to the client, and whether a row is a finding or a
+synthesis, both follow from which of the two a file came out of — and the folder is the
+only statement of that anybody made on purpose.
 
 Report:
 
-- how many files mention the company, and how many have it in the title
-- whether they cluster in one folder or are scattered
-- whether the useful kinds are present — a brief, a deck, a process document, a tracker.
-  A dozen invoices is not coverage.
+- how many files sit in each folder, and of what kinds — a brief, a deck, a process
+  document, an org chart, a framework they use. A dozen invoices is not coverage.
+- **how many mention the company but sit in neither folder.** These are the ones to
+  raise. They are not swept: `ei.record_document` refuses a document with no folder
+  class, and inferring it from the content is the same mistake as inferring which client
+  an untagged recording belongs to.
+- whether either folder id is null — if so, say which, and that Drive is unscoped for
+  this run. The fix is one field on the client record in the app.
 
-A single client folder is worth more here than perfect naming.
+If the folders have never been set up, say what the convention is and offer to sweep from
+a folder id he pastes for this run. Don't infer the folders from names in Drive: a folder
+called "Acme" that he never designated is exactly the ambiguity this exists to avoid.
 
 ## The readiness table
 
@@ -119,7 +140,7 @@ Produce exactly this, then a verdict:
 |---|---|---|---|
 | Gmail  | 84 threads, Mar–Aug, domain match | internal threads (no client label) | add a label — 2 min |
 | Plaud  | 3 tagged `[UMOTIF]` | 11 recent recordings untagged | tag them, or give me the ids |
-| Drive  | 6 files, 2 in one folder | no process docs or brief found | point me at the folder |
+| Drive  | 6 in Shared by client, 2 in Rupture working | 4 files elsewhere, unclassed | say which folder those 4 belong in |
 ```
 
 **Verdict — one of three:**

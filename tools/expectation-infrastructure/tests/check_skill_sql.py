@@ -53,6 +53,7 @@ PLACEHOLDERS = [
     ("'<node name>'", "'a node'"),
     ("'<company name>'", "'a company'"),
     ("'<recent>'", "'2026-01-01'"),
+    ("'<the drive file id>'", "'drive-file-1'"),
 ]
 
 
