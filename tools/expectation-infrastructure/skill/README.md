@@ -41,8 +41,9 @@ cache. So:
 
 1. Edit the files here.
 2. Run the test above.
-3. `cd skill && zip -qr ../expectation-map.skill . -x ".*"` — `SKILL.md` at the archive
-   root, `references/` beside it.
+3. `cd skill && zip -qr ../expectation-map.skill . -x ".*" -x "README.md"` — `SKILL.md`
+   at the archive root, `references/` beside it. This file is excluded: it explains the
+   repo arrangement, which is nothing the running skill needs to know.
 4. Deliver the `.skill` file to Kristian to save. There is no signal back confirming he
    did, so treat it as delivered, never as installed.
 
@@ -54,3 +55,14 @@ the app is the window onto it.** The skill sweeps, proposes and writes through
 ranks and turns a gap into an ask. Where they touch — creating an invite — the skill calls
 the app's endpoint rather than reaching into the tables, because the app enforces that a
 link is scoped to real gaps.
+
+## The review fixture
+
+`tests/fixture-review/` holds nine proposed rows for the blind adversarial reviewer —
+four sound, five broken on purpose, one per failure mode. Its README carries the expected
+verdicts.
+
+Run it after changing `references/review.md`, the same way the skill runs it: a subagent
+given `references/review.md` and `proposals.md` and nothing else. If it can reach the
+sources it stops being a reviewer and becomes a second author agreeing with the first,
+and the fixture will not tell you so — it will just quietly pass.

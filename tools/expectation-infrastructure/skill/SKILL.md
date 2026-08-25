@@ -144,6 +144,23 @@ Group by kind (structure, work, expectations, beliefs) and put the highest-value
 first. If there are more than about 25 proposals, show the top ones by value and say how
 many you're holding back rather than dumping everything.
 
+### 4b. Have it reviewed by something that has not read the sources
+
+Before you show him the table, hand it to an adversarial reviewer — a subagent, given the
+proposed rows and their excerpts and **nothing else**. No files, no folder, no database.
+
+The reason it must be blind is the reason the step exists. By the time you have swept a
+thread you know what was meant, so when you attach one sentence as justification you
+judge it against everything in your head and it looks sufficient. Nobody reading that row
+in four months will have any of that. They will have the claim and the excerpt. Give the
+reviewer exactly what the record preserves and it will tell you whether the record stands
+up.
+
+Read `references/review.md` for what to ask it and what to do with the verdicts. In
+short: it returns keep / weaken / challenge per row, it has no veto, and **challenged rows
+sort to the top of the table** — in twenty-five proposals, the three it argued with are
+the three worth his attention.
+
 Then ask him to confirm — all, some, or none. Volume is not the goal. A proposal he
 rejects costs nothing; a wrong row written into the graph costs a lot later, because
 someone will read it back as evidence.
@@ -180,7 +197,7 @@ Use this shape. It is short on purpose; the map is in the database, not the repo
 [readiness table + verdict]
 
 ## Proposed
-[grouped table: what · from · confidence]
+[grouped table: what · from · confidence · review — challenged rows first]
 
 ## Written
 [one line per write, or "nothing written — awaiting your yes"]
@@ -220,6 +237,9 @@ from the content. Leave it out, and ask.
 eyeballing them. Take the order and spend your judgement on whether an ask is worth
 spending, which is the part the database cannot see.
 
+**Letting the reviewer see the sources.** It stops being a reviewer and becomes a second
+author agreeing with the first. Blind is the whole mechanism.
+
 **Writing without provenance.** Every `ei.record_*` takes a `p_src` jsonb argument.
 Machine-gathered claims need it more than hand-typed ones, not less — Kristian must be
 one click from the sentence that justifies any row.
@@ -236,4 +256,5 @@ they're what keeps a re-run from silently duplicating a previous one's guesses.
 - `references/write-contract.md` — the `ei.record_*` signatures and the invariants
 - `references/source-check.md` — the pre-flight check, per source
 - `references/extraction.md` — what counts, what to discard
+- `references/review.md` — the blind adversarial pass over the proposals
 - `references/gaps.md` — the gap queries, ranking, and creating invites
