@@ -1,0 +1,18 @@
+Recording: 08-11 Client call — recruitment timelines and site activation
+Duration: 00:27:44
+Speakers resolved: Kristian, Alex Mercer
+
+[00:00:14] Alex Mercer: The problem we keep hitting is site activation. We can find
+the patients, we cannot get the sites live inside the window we promised.
+
+[00:00:33] Kristian: And who owns that promise?
+
+[00:00:37] Alex Mercer: That's a good question and I don't think I like the answer.
+
+[00:01:02] Alex Mercer: Commercially it's whoever signed the contract. Operationally
+it's my team. The gap between those two is where I spend most of my week.
+
+[00:01:31] Kristian: Does the feasibility work feed into it?
+
+[00:01:36] Alex Mercer: It should. It doesn't really. By the time we're activating,
+the feasibility pack is nine months old and nobody re-runs it.
