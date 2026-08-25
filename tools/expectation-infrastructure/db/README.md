@@ -93,3 +93,14 @@ So a sweep scopes calls to a client by looking for an explicit token in the titl
 hand and unique across orgs. Deriving it from the org name would be worse: names arrive
 spelled six ways, and a substring match on a common word sweeps in calls that merely
 mention the client.
+
+## The skill queries this schema too
+
+`ei.v_gaps`, `ei.v_coverage`, `ei.v_context_gaps`, `ei.v_depth_by_scope`, `ei.invite` and
+every `ei.record_*` signature are read by the `/expectation-map` skill as well as by the
+app. Its source is in `skill/`, and `tests/check_skill_sql.py` plans every query it
+contains against a database loaded from `schema.sql`.
+
+Run it after a migration. Dropping a column the app does not use is not evidence that
+nothing uses it — that is exactly how `v_gaps.priority` and `invite.mode` came to be
+selected by a skill that could no longer run.

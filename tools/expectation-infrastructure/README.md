@@ -24,8 +24,11 @@ db/
   dump_schema.sh     regenerates schema.sql after a migration
   export-functions.sql   dumps the live write path from the Supabase SQL editor
   README.md          the migration log, and why the invariants live in Postgres
+skill/               the expectation-map skill's source. The installed copy is a build
+                     artefact of this folder — see skill/README.md for why it lives here
 tests/
   check.py           fast checks over the write path. Seconds, no Anthropic calls
+  check_skill_sql.py plans every SQL snippet in skill/ against the schema
 docs/                findings from runs worth keeping
 render.yaml          the deploy. Secrets are set in Render's Environment tab, never here
 ```
@@ -33,6 +36,11 @@ render.yaml          the deploy. Secrets are set in Render's Environment tab, ne
 The database is the other half of this repo. `db/README.md` explains why the write path
 lives in Postgres rather than in `app/writers.py`, and it is the thing to read before
 changing anything that writes.
+
+The skill is the third. `skill/` holds the source of `/expectation-map`, which writes the
+graph this app reads. It is version-controlled here because the two drifted apart in a
+day when they weren't — `skill/README.md` has the story and
+`tests/check_skill_sql.py` is what stops it happening again.
 
 ---
 
