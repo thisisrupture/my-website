@@ -1,13 +1,14 @@
 ---
-const { heading = "Let’s find your daylight." } = Astro.props;
+const { heading = "Let’s find your daylight.", number = "05", preppit = false } = Astro.props;
 ---
 <section class="contact" id="contact">
   <div class="grid">
     <div>
-      <div class="k">05 — Contact</div>
+      <div class="k">{number} — Contact</div>
       <h2>{heading}</h2>
       <p>If you have invested in better data, sharper targeting and the same tools as everyone else, and the returns have flattened, the problem is the frame rather than the execution. Tell us what you are working on and we will come back with a straight answer on whether, and how, we can help.</p>
       <p class="email">Prefer email? <a href="mailto:hello@thisisrupture.com">hello@thisisrupture.com</a></p>
+      {preppit && <p class="email">Here for Preppit? <a href="https://preppit.ai" target="_blank" rel="noopener">Go to preppit.ai</a></p>}
     </div>
     <form name="contact" method="POST" action="https://api.web3forms.com/submit">
       <input type="hidden" name="access_key" value="a1c47d7f-da1d-4642-845e-841bac266acc" />

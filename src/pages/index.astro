@@ -9,6 +9,13 @@ import Footer from '../components/Footer.astro';
   description="Rupture strategy in converged markets. We help organisations find a new basis for advantage where every competitor has the same tools, the same data, and the same ideas."
   image="/og/home.png"
 >
+  <!-- LAUNCH STRIP -->
+  <div class="launch">
+    <span class="launch-tag">New</span>
+    <span class="launch-text">Preppit, our first product, is live. It is where your team and your AI work together.</span>
+    <a href="#preppit">See Preppit →</a>
+  </div>
+
   <div class="wrap">
     <Header />
 
@@ -27,6 +34,7 @@ import Footer from '../components/Footer.astro';
           <div><span>Practice</span>Commercial strategy</div>
           <div><span>For</span>Zero-margin markets</div>
           <div><span>Also</span>Go-to-market · AI capability</div>
+          <div><span>Product</span><a href="#preppit">Preppit</a></div>
           <div><span>Location</span>London / Remote</div>
         </div>
       </div>
@@ -82,6 +90,7 @@ import Footer from '../components/Footer.astro';
           </div>
           <h3>Your AI efforts are under-delivering, or you worry you are behind.</h3>
           <p>Catching up by adopting what everyone else has adopted only buys you parity. The issue is rarely the technology; it is what it is pointed at. AI built around a position only you hold compounds your advantage, and it is hard to copy.</p>
+          <p class="card-built">We build with AI ourselves. <a href="#preppit">See Preppit, our own product →</a></p>
           <div class="tag"><span>AI capability</span></div>
         </article>
       </div>
@@ -125,10 +134,50 @@ import Footer from '../components/Footer.astro';
       </div>
     </section>
 
-    <!-- 04 ESSAY TEASER -->
+    <!-- 04 WHAT WE BUILT — PREPPIT -->
+    <section id="preppit" class="built">
+      <div class="built-head">
+        <div class="k">04 — What we built</div>
+        <div class="built-brand">
+          <img src="/assets/preppit-logo-dark.svg" width="368" height="108" alt="Preppit" />
+          <span class="built-tag">A Rupture product</span>
+        </div>
+        <h2>Where your team and your AI work together.</h2>
+        <p class="built-line">One space to open your work, comment on it, and get the changes made.</p>
+      </div>
+      <div class="built-body">
+        <div class="built-steps">
+          <div class="built-step">
+            <div class="k">1 · Open your work</div>
+            <p>Bring in a deck, a PDF or a web page. It opens ready for comments.</p>
+          </div>
+          <div class="built-step">
+            <div class="k">2 · Comment on it</div>
+            <p>Type, draw or just talk. Each comment sits on the exact part it is about. Clients and colleagues can add theirs from a link.</p>
+          </div>
+          <div class="built-step">
+            <div class="k">3 · Get the changes made</div>
+            <p>Hand everything to your AI in one go. It knows what each comment means and where it belongs.</p>
+          </div>
+          <div class="built-cta">
+            <a href="https://preppit.ai" class="btn btn-mint" target="_blank" rel="noopener">Start free at preppit.ai</a>
+            <span>No card required.</span>
+          </div>
+        </div>
+        <div class="built-shot">
+          <img src="/assets/preppit-home.webp" width="1600" height="800" loading="lazy" decoding="async" alt="The Preppit home page. It reads: Now live. Where your team and your AI work together." />
+        </div>
+      </div>
+      <div class="built-why">
+        <div class="k">Why a strategy company made software</div>
+        <p>We tell clients the same thing every time: everyone has the same AI, so the advantage comes from the direction people give it. Preppit is that belief built into a tool. People decide what good looks like. The AI does the work. We built it for our own client work first, and now anyone can use it.</p>
+      </div>
+    </section>
+
+    <!-- 05 ESSAY TEASER -->
     <section id="essay" class="essay-teaser">
       <div class="et-copy">
-        <div class="k">04 — The idea</div>
+        <div class="k">05 — The idea</div>
         <h2>The thinking behind the company, set out in full in the founder's essay.</h2>
         <p>The problem in modern markets isn't noise; it's sameness. The escape is not a better optimisation — it is a non-linear leap from a frame that has quietly stopped serving the people inside it.</p>
         <div><a href="/essay" class="btn btn-mint">Read the essay →</a></div>
@@ -136,7 +185,7 @@ import Footer from '../components/Footer.astro';
       <div class="et-img"><div class="et-img-inner"><img src="/assets/london.webp" width="896" height="1200" loading="lazy" decoding="async" alt="London." /></div></div>
     </section>
 
-    <Contact />
+    <Contact number="06" preppit />
     <Footer />
   </div>
 </Base>
@@ -167,6 +216,40 @@ import Footer from '../components/Footer.astro';
   .hero-img-inner img { width:100%; height:100%; object-fit:cover; }
 
   .block { border:var(--hairline); padding:48px 56px; }
+
+  /* launch strip — sits above the sticky header and scrolls away */
+  .launch { position:relative; z-index:41; background:var(--ink); color:var(--fg-on-dark); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 14px; padding:11px var(--gutter); font-size:0.9rem; line-height:1.4; text-align:center; }
+  .launch-tag { font-family:var(--font-mono); font-size:10px; letter-spacing:0.1em; text-transform:uppercase; background:var(--mint); color:var(--ink); padding:3px 7px; }
+  .launch a { color:var(--mint); font-weight:600; white-space:nowrap; }
+  .launch a:hover { text-decoration:underline; }
+  /* the phone menu is a full-screen overlay; take the strip out of the way while it is open */
+  :global(html:has(.nav-mobile[data-open]) .launch) { display:none; }
+
+  .stats a { color:var(--ink); border-bottom:1px solid var(--border-faint); transition:border-color var(--dur) var(--ease); }
+  .stats a:hover { border-color:var(--ink); }
+
+  .card .card-built { background:var(--mint); color:var(--ink); padding:10px 12px; font-size:0.92rem; line-height:1.45; }
+  .card .card-built a { font-weight:600; border-bottom:1px solid var(--ink); }
+
+  /* 04 what we built — Preppit */
+  .built { border:var(--hairline); background:var(--ink); color:var(--fg-on-dark); }
+  .built .k { font-family:var(--font-mono); font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--mint); }
+  .built-head { padding:48px 56px 40px; }
+  .built-brand { display:flex; align-items:center; flex-wrap:wrap; gap:14px 20px; margin:28px 0 28px; }
+  .built-brand img { height:56px; width:auto; display:block; margin-left:-4px; }
+  .built-tag { font-family:var(--font-mono); font-size:10px; letter-spacing:0.08em; text-transform:uppercase; border:1px solid var(--fg-on-dark-faint); color:var(--mint); padding:5px 10px; }
+  .built h2 { font-family:var(--font-serif); font-weight:700; font-size:clamp(2rem,3.4vw,3.2rem); line-height:1.05; letter-spacing:-0.01em; margin:0 0 20px; max-width:18ch; }
+  .built-line { font-size:1.18rem; line-height:1.5; margin:0; max-width:40ch; color:var(--fg-on-dark-muted); }
+  .built-body { display:grid; grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr); border-top:1px solid var(--fg-on-dark-faint); }
+  .built-steps { padding:40px 56px; display:flex; flex-direction:column; gap:28px; }
+  .built-step p { font-size:1.02rem; line-height:1.6; margin:10px 0 0; max-width:40ch; color:var(--fg-on-dark-muted); }
+  .built-cta { display:flex; flex-wrap:wrap; align-items:center; gap:12px 18px; margin-top:6px; }
+  .built-cta span { font-size:0.9rem; color:var(--fg-on-dark-faint); }
+  .built-shot { background:var(--paper); padding:40px; display:flex; align-items:center; }
+  .built-shot img { width:100%; height:auto; display:block; border:var(--hairline); }
+  .built-why { display:grid; grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr); border-top:1px solid var(--fg-on-dark-faint); }
+  .built-why .k { padding:40px 56px; line-height:1.6; }
+  .built-why p { padding:40px 56px 40px 40px; margin:0; font-size:1.05rem; line-height:1.68; color:var(--fg-on-dark-muted); }
 
   /* 02→03  pinned convergence → daylight build — dark gallery */
   .scrolly {
@@ -242,6 +325,13 @@ import Footer from '../components/Footer.astro';
     .scrolly-figure { display:none; }
     .fig-m { display:block; }
     .step, #how.step { min-height:auto; padding:32px 24px; }
+    .launch { padding:10px 16px; font-size:0.85rem; }
+    .built-body, .built-why { grid-template-columns:1fr; }
+    .built-head, .built-steps { padding:32px 24px; }
+    .built-brand img { height:44px; }
+    .built-shot { padding:24px; }
+    .built-why .k { padding:32px 24px 0; }
+    .built-why p { padding:14px 24px 32px; }
   }
 </style>
 
@@ -252,6 +342,7 @@ import Footer from '../components/Footer.astro';
   gsap.registerPlugin(ScrollTrigger);
 
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   const steps = document.querySelector('.scrolly-steps') as HTMLElement | null;
 
   // Mount all three unconditionally; CSS decides which is visible at any width.
