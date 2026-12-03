@@ -1,0 +1,290 @@
+---
+import Base from '../layouts/Base.astro';
+import Header from '../components/Header.astro';
+import Contact from '../components/Contact.astro';
+import Footer from '../components/Footer.astro';
+
+const title = "Preppit by Rupture: client feedback pinned to decks and docs";
+const description = "Why Rupture, a London strategy consultancy, made Preppit, a review tool for docs, decks and HTML files that keeps each comment on the slide or page it is about.";
+
+const jsonLdExtra = [
+  {
+    "@type": "WebPage",
+    "@id": "https://thisisrupture.com/preppit/#webpage",
+    url: "https://thisisrupture.com/preppit/",
+    name: title,
+    description,
+    inLanguage: "en-GB",
+    isPartOf: { "@id": "https://thisisrupture.com/#website" },
+    about: { "@id": "https://preppit.ai/#software" },
+    publisher: { "@id": "https://thisisrupture.com/#organization" },
+    primaryImageOfPage: {
+      "@type": "ImageObject",
+      url: "https://thisisrupture.com/assets/preppit-share-panel.webp",
+      width: 760,
+      height: 1296,
+      caption: "The Preppit share panel for a file called Client pitch deck v3, with a brief for Claude and an Open in Claude button.",
+    },
+  },
+  {
+    "@type": "SoftwareApplication",
+    "@id": "https://preppit.ai/#software",
+    name: "Preppit",
+    url: "https://preppit.ai",
+    applicationCategory: "BusinessApplication",
+    description: "A review tool for docs, decks and HTML files and pages. You talk or type through the work, and each comment stays pinned to the slide, page or area it is about. You can hand the review to a person, or to ChatGPT or Claude, with the comments in place.",
+    disambiguatingDescription: "Preppit at preppit.ai is made by Rupture in London. It is not the exam-practice product at usepreppit.com.",
+    creator: { "@id": "https://thisisrupture.com/#organization" },
+    publisher: { "@id": "https://thisisrupture.com/#organization" },
+    sameAs: ["https://thisisrupture.com/preppit/"],
+  },
+  {
+    "@type": "FAQPage",
+    "@id": "https://thisisrupture.com/preppit/#faq",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: "What is Preppit?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Preppit is a review tool for docs, decks and HTML files and pages. You talk or type through the work, and each comment stays pinned to the slide, page or area it is about. You can review on your own, or share the work so other people add their own comments.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Who makes Preppit?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Preppit (preppit.ai) is made by Kristian Webb of Rupture, in London. It is not the exam-practice product at usepreppit.com.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Does Preppit edit my file, or work on live websites?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "No to both. Preppit does not edit your file. The person or AI you hand the review to makes the changes, and the revised file comes back into Preppit as a new version. Preppit does not work on live websites or web apps.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Can I hand a review to ChatGPT or Claude?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Yes. You hand the review over with each comment still attached to the slide, page or area it refers to. An AI receives a transcript of spoken comments, not the recording. Before you hand it over, you can edit, remove or resolve comments.",
+        },
+      },
+    ],
+  },
+];
+---
+<Base
+  title={title}
+  description={description}
+  image="/og/preppit.png"
+  imageAlt="Preppit by Rupture: the Preppit share panel next to the words A review tool for docs, decks and HTML files."
+  jsonLdExtra={jsonLdExtra}
+>
+  <div class="wrap">
+    <Header />
+
+    <main class="pp">
+      <section class="pp-hero">
+        <div class="pp-hero-copy">
+          <div class="k">A Rupture product</div>
+          <div class="pp-brand">
+            <img src="/assets/preppit-logo-dark.svg" width="368" height="108" alt="Preppit" />
+            <span class="pp-tag">Made in London</span>
+          </div>
+          <h1>Preppit: why we made a review tool for client feedback.</h1>
+          <p class="pp-lede">Preppit (preppit.ai) is a review tool for docs, decks and HTML files and pages. You talk or type through the work, and each comment stays pinned to the slide, page or area it is about. It is made by Rupture, a strategy consultancy in London.</p>
+          <div class="cta-row">
+            <a href="https://preppit.ai" class="btn btn-mint" target="_blank" rel="noopener">Go to preppit.ai</a>
+            <a href="https://preppit.ai/what-is-preppit" class="btn btn-line" target="_blank" rel="noopener">What Preppit does →</a>
+          </div>
+        </div>
+        <div class="pp-hero-shot">
+          <figure>
+            <img src="/assets/preppit-share-panel.webp" width="760" height="1296" decoding="async" fetchpriority="high" alt="The Preppit share panel for a file called Client pitch deck v3, with a brief for Claude and an Open in Claude button." />
+            <figcaption>The share panel in Preppit, where a review is handed to Claude.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="band" id="problem">
+        <div class="band-l">
+          <div class="k">01 · The problem</div>
+          <h2>Feedback on a deck is clear in the room and unclear a week later.</h2>
+        </div>
+        <div class="band-r">
+          <p>Strategy work ends up in decks and documents, and decks and documents go to clients. The feedback that comes back is spread across a call, an email, a chat thread and a few screenshots with circles drawn on them.</p>
+          <p>“Change that bit” makes sense while the slide is on screen. Afterwards, someone has to work out which slide it was, what should change and what should stay as it is. If the next step is an AI, the same gap turns into a long prompt that explains where each change goes.</p>
+          <p>We built Preppit for our own client work first. It is now open to anyone.</p>
+        </div>
+      </section>
+
+      <section class="work" id="what-it-does">
+        <div class="work-head">
+          <div class="k">02 · What Preppit does</div>
+          <h2 class="serif-h">Each comment stays on the part of the work it is about.</h2>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="cn">01</div>
+            <h3>Bring the work in</h3>
+            <p>Open a PDF, PowerPoint, Word or HTML file in Preppit. It opens ready for comments.</p>
+          </article>
+          <article class="card">
+            <div class="cn">02</div>
+            <h3>Talk or type</h3>
+            <p>Talk through the work or type your comments, and each one stays pinned to the slide, page or area it is about. Review on your own, or share the work so other people add theirs. Before you hand it on, you can edit, remove or resolve comments.</p>
+          </article>
+          <article class="card">
+            <div class="cn">03</div>
+            <h3>Hand it on</h3>
+            <p>Give the review to a person, or to ChatGPT or Claude, with every comment still in place. An AI receives a transcript of spoken comments, not the recording.</p>
+          </article>
+        </div>
+        <div class="work-foot">Preppit does not edit your file. The person or AI you hand the review to makes the changes. It does not work on live websites or web apps. <a href="https://preppit.ai/what-is-preppit" target="_blank" rel="noopener">The plain explanation is here</a>.</div>
+      </section>
+
+      <section class="band" id="who-for">
+        <div class="band-l">
+          <div class="k">03 · Who it is for</div>
+          <h2>Agencies, consultancies and teams that send decks and docs to clients.</h2>
+        </div>
+        <div class="band-r">
+          <p>If your work goes out as a deck or a document and comes back as a pile of remarks, Preppit is built for that step. It suits people who collect feedback from clients or colleagues, and then have to turn it into changes themselves, or pass it to an AI to do.</p>
+          <p class="limits">Not for you if the thing you need to comment on is a live website or a web app, or if you want a tool that makes the edits for you.</p>
+          <p>Preppit (preppit.ai) is made by Rupture. It is not the exam-practice product at usepreppit.com.</p>
+        </div>
+      </section>
+
+      <section class="band dark" id="why">
+        <div class="band-l">
+          <div class="k">04 · Why a strategy company made software</div>
+          <h2>The same AI for everyone, so the direction is what matters.</h2>
+        </div>
+        <div class="band-r">
+          <p>We tell clients that everyone now has the same AI, so any advantage comes from the direction people give it. Preppit is that belief built into a tool. People decide what good looks like, and the review they leave is clear enough for a colleague or an AI to act on.</p>
+          <p>The thinking behind Rupture is set out in <a href="/essay/">the founder's essay</a>.</p>
+        </div>
+      </section>
+
+      <section class="links" id="read-more">
+        <div class="links-head"><div class="k">05 · Read more</div></div>
+        <div class="link-row"><a href="https://preppit.ai" target="_blank" rel="noopener">Preppit at preppit.ai</a><span>The product itself, and where to sign up.</span></div>
+        <div class="link-row"><a href="https://preppit.ai/what-is-preppit" target="_blank" rel="noopener">What Preppit does</a><span>What it is, what it is not, and the questions people ask before using it.</span></div>
+        <div class="link-row"><a href="https://preppit.ai/guides/how-to-collect-client-feedback-on-a-deck" target="_blank" rel="noopener">How to collect client feedback on a deck without it getting lost</a><span>A guide to keeping each comment against the slide or section it is about.</span></div>
+        <div class="link-row"><a href="https://preppit.ai/guides/how-to-send-client-feedback-to-chatgpt-or-claude" target="_blank" rel="noopener">How to send client feedback on a deck to ChatGPT or Claude</a><span>A guide to giving an AI each comment with the place it belongs.</span></div>
+      </section>
+
+      <section class="faq" id="faq">
+        <div class="faq-head"><div class="k">06 · Questions</div></div>
+        <div class="faq-item">
+          <h3>What is Preppit?</h3>
+          <p>Preppit is a review tool for docs, decks and HTML files and pages. You talk or type through the work, and each comment stays pinned to the slide, page or area it is about. You can review on your own, or share the work so other people add their own comments.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Who makes Preppit?</h3>
+          <p>Preppit (preppit.ai) is made by Kristian Webb of Rupture, in London. It is not the exam-practice product at usepreppit.com.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Does Preppit edit my file, or work on live websites?</h3>
+          <p>No to both. Preppit does not edit your file. The person or AI you hand the review to makes the changes, and the revised file comes back into Preppit as a new version. Preppit does not work on live websites or web apps.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Can I hand a review to ChatGPT or Claude?</h3>
+          <p>Yes. You hand the review over with each comment still attached to the slide, page or area it refers to. An AI receives a transcript of spoken comments, not the recording. Before you hand it over, you can edit, remove or resolve comments.</p>
+        </div>
+      </section>
+
+      <Contact number="07" preppit />
+    </main>
+
+    <Footer />
+  </div>
+</Base>
+
+<style>
+  .pp { display: flex; flex-direction: column; gap: var(--gutter); }
+
+  .btn { font-family: var(--font-sans); font-size: 0.95rem; font-weight: 600; padding: 0.85em 1.4em; border-radius: var(--radius-button); display: inline-block; transition: transform var(--dur) var(--ease), background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+  .btn-mint { border: var(--hairline); background: var(--mint); color: var(--ink); }
+  .btn-mint:hover { transform: translateY(-2px); background: var(--accent-press); }
+  .btn-line { border: 1.5px solid var(--fg-on-dark-faint); background: transparent; color: var(--fg-on-dark); }
+  .btn-line:hover { transform: translateY(-2px); border-color: var(--fg-on-dark); }
+  .k { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-muted); }
+  .serif-h { font-family: var(--font-serif); font-weight: 700; font-size: clamp(1.8rem, 2.8vw, 2.6rem); line-height: 1.1; letter-spacing: -0.01em; margin: 0; max-width: 24ch; }
+
+  .pp-hero { border: var(--hairline); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); background: var(--ink); color: var(--fg-on-dark); }
+  .pp-hero-copy { padding: 48px 56px; display: flex; flex-direction: column; justify-content: center; }
+  .pp-hero .k { color: var(--mint); }
+  .pp-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 20px; margin: 24px 0; }
+  .pp-brand img { height: 52px; width: auto; display: block; margin-left: -4px; }
+  .pp-tag { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid var(--fg-on-dark-faint); color: var(--mint); padding: 5px 10px; }
+  .pp-hero h1 { font-family: var(--font-serif); font-weight: 900; font-size: clamp(2.2rem, 3.8vw, 3.4rem); line-height: 1.04; letter-spacing: -0.015em; margin: 0 0 22px; max-width: 17ch; }
+  .pp-lede { font-size: 1.1rem; line-height: 1.6; color: var(--fg-on-dark-muted); max-width: 46ch; margin: 0 0 30px; }
+  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .pp-hero-shot { background: var(--paper); border-left: var(--hairline); padding: 36px 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--ink); }
+  .pp-hero-shot figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+  .pp-hero-shot img { width: 100%; max-width: 330px; height: auto; display: block; border: var(--hairline); }
+  .pp-hero-shot figcaption { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-muted); max-width: 330px; text-align: left; width: 100%; }
+
+  .band { border: var(--hairline); display: grid; grid-template-columns: 0.85fr 1.15fr; }
+  .band-l { padding: 44px 48px; border-right: var(--hairline); }
+  .band-l .k { margin-bottom: 22px; }
+  .band-l h2 { font-family: var(--font-serif); font-weight: 700; font-size: clamp(1.7rem, 2.6vw, 2.3rem); line-height: 1.12; letter-spacing: -0.01em; margin: 0; max-width: 20ch; }
+  .band-r { padding: 44px 48px; display: flex; flex-direction: column; justify-content: center; }
+  .band-r p { font-size: 1.05rem; line-height: 1.68; margin: 0 0 18px; max-width: 58ch; }
+  .band-r p:last-child { margin: 0; }
+  .band-r a, .work-foot a { border-bottom: 1px solid var(--ink); }
+  .band.dark { background: var(--ink); color: var(--fg-on-dark); }
+  .band.dark .band-l { border-right: 1px solid var(--fg-on-dark-faint); }
+  .band.dark .k { color: var(--mint); }
+  .band.dark .band-r p { color: var(--fg-on-dark-muted); }
+  .band.dark .band-r a { color: var(--mint); border-color: var(--mint); }
+
+  .work { border: var(--hairline); }
+  .work-head { padding: 44px 48px 32px; border-bottom: var(--hairline); }
+  .work-head .k { margin-bottom: 22px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .card { padding: 36px 32px; border-right: var(--hairline); display: flex; flex-direction: column; gap: 14px; }
+  .card:last-child { border-right: 0; }
+  .card h3 { font-family: var(--font-serif); font-weight: 700; font-size: 1.3rem; line-height: 1.2; margin: 0; }
+  .card p { font-size: 0.98rem; line-height: 1.6; margin: 0; }
+  .cn { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; color: var(--fg-faint); }
+  .work-foot { padding: 26px 48px; border-top: var(--hairline); font-family: var(--font-serif); font-size: 1.1rem; line-height: 1.45; font-style: italic; }
+
+  .limits { margin-top: 6px; background: var(--mint); padding: 14px 16px; font-size: 0.95rem !important; line-height: 1.5 !important; max-width: 58ch; }
+
+  .links { border: var(--hairline); }
+  .links-head { padding: 36px 48px 24px; border-bottom: var(--hairline); }
+  .link-row { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 8px 32px; padding: 20px 48px; border-bottom: var(--hairline-faint); align-items: baseline; }
+  .link-row:last-child { border-bottom: 0; }
+  .link-row a { font-family: var(--font-serif); font-weight: 700; font-size: 1.15rem; line-height: 1.25; border-bottom: 1px solid var(--ink); justify-self: start; }
+  .link-row span { font-size: 0.98rem; color: var(--fg-muted); line-height: 1.5; }
+
+  .faq { border: var(--hairline); }
+  .faq-head { padding: 36px 48px 24px; border-bottom: var(--hairline); }
+  .faq-item { padding: 26px 48px; border-bottom: var(--hairline-faint); display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 8px 40px; }
+  .faq-item:last-child { border-bottom: 0; }
+  .faq-item h3 { font-family: var(--font-serif); font-weight: 700; font-size: 1.2rem; line-height: 1.25; margin: 0; }
+  .faq-item p { margin: 0; font-size: 1rem; line-height: 1.65; max-width: 60ch; }
+
+  @media (max-width: 860px) {
+    .pp-hero, .band, .cards { grid-template-columns: 1fr; }
+    .pp-hero-copy { padding: 32px 24px; }
+    .pp-hero-shot { border-left: 0; border-top: var(--hairline); padding: 28px 24px; }
+    .band-l { border-right: 0; border-bottom: var(--hairline); padding: 32px 24px; }
+    .band.dark .band-l { border-bottom: 1px solid var(--fg-on-dark-faint); }
+    .band-r { padding: 32px 24px; }
+    .work-head, .links-head, .faq-head { padding: 32px 24px 22px; }
+    .card { border-right: 0; border-bottom: var(--hairline); padding: 28px 24px; }
+    .card:last-child { border-bottom: 0; }
+    .work-foot { padding: 24px; }
+    .link-row { grid-template-columns: 1fr; padding: 18px 24px; }
+    .faq-item { grid-template-columns: 1fr; padding: 22px 24px; }
+    .pp-brand img { height: 44px; }
+  }
+</style>
