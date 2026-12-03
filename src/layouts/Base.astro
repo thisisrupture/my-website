@@ -3,20 +3,25 @@ export interface Props {
   title: string;
   description?: string;
   image?: string;
+  imageAlt?: string;
   type?: 'website' | 'article';
   noindex?: boolean;
   publishedTime?: string;
   modifiedTime?: string;
+  // Page-only nodes. Do not include Organization; this layout already emits it.
+  jsonLdExtra?: object[];
 }
 
 const {
   title,
   description = "Rupture strategy in converged markets. A strategy company like no other.",
   image = "/og/default.png",
+  imageAlt,
   type = "website",
   noindex = false,
   publishedTime,
   modifiedTime,
+  jsonLdExtra = [],
 } = Astro.props;
 
 const SITE = "https://thisisrupture.com";
@@ -76,7 +81,7 @@ const article = type === 'article' ? [{
   inLanguage: "en-GB",
 }] : [];
 
-const jsonLd = { "@context": "https://schema.org", "@graph": [org, person, website, ...article] };
+const jsonLd = { "@context": "https://schema.org", "@graph": [org, person, website, ...article, ...jsonLdExtra] };
 ---
 <!DOCTYPE html>
 <html lang="en-GB">
@@ -99,7 +104,7 @@ const jsonLd = { "@context": "https://schema.org", "@graph": [org, person, websi
   <meta property="og:image" content={ogImage} />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content={title} />
+  <meta property="og:image:alt" content={imageAlt ?? title} />
   {publishedTime && <meta property="article:published_time" content={publishedTime} />}
   {modifiedTime && <meta property="article:modified_time" content={modifiedTime} />}
   {type === 'article' && <meta property="article:author" content="Kristian Webb" />}
