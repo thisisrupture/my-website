@@ -45,6 +45,19 @@
   .panel { margin-top: 16px; padding: 16px; border: 1.5px solid var(--faint); border-radius: 10px; }
   .error { color: #7a2326; margin-top: 16px; }
   .wait { color: var(--muted); margin-top: 16px; min-height: 1.5em; }
+  /* The last exchange, kept small above the current question */
+  .prev { margin: 0 0 28px; display: flex; flex-direction: column; gap: 12px; }
+  .prev-q { font-family: var(--serif); font-size: 17px; line-height: 1.4; color: var(--muted); margin: 0; max-width: 56ch; }
+  .prev-a { align-self: flex-end; max-width: 85%; background: #fff; border: 1.5px solid var(--faint); border-radius: 14px 14px 4px 14px; padding: 10px 14px; font-size: 15px; line-height: 1.45; margin: 0;
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .typing { display: inline-flex; align-items: center; gap: 7px; padding: 14px 18px; border: 1.5px solid var(--faint); border-radius: 14px 14px 14px 4px; background: #fff; }
+  .typing i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); animation: dot 1.2s infinite ease-in-out; }
+  .typing i:nth-child(2) { animation-delay: 0.15s; } .typing i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes dot { 0%, 60%, 100% { opacity: 0.2; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
+  .status { margin: 14px 0 0; font-size: 15px; color: var(--muted); min-height: 1.5em; }
+  .arrive { animation: arrive 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both; transform-origin: left top; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .typing i, .arrive { animation: none; } .typing i { opacity: 0.6; } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -57,6 +70,8 @@ const API = "https://upflzhglbfkslwysopll.supabase.co/functions/v1/capture";
 const token = decodeURIComponent(location.hash.slice(1)) || new URLSearchParams(location.search).get("t") || "";
 const app = document.getElementById("app");
 let state = null, busy = false, recog = null;
+let prev = null;        // the last exchange: { q, a }
+let waitTimers = [];
 
 // Small helper for building elements without writing HTML strings.
 function el(tag, attrs, ...kids) {
@@ -76,24 +91,46 @@ async function call(body) {
   if (!r.ok) throw new Error(data.error || "Something went wrong.");
   return data;
 }
-async function go(body, waitText) {
+const draftKey = (id) => "capture-draft-" + (id || (state && state.question ? state.question.id : ""));
+function saveDraft(v) { try { localStorage.setItem(draftKey(), v); } catch (e) {} }
+function loadDraft() { try { return localStorage.getItem(draftKey()) || ""; } catch (e) { return ""; } }
+function clearDraft(id) { try { localStorage.removeItem(draftKey(id)); } catch (e) {} }
+
+const prevBlock = () => prev ? el("div", { class: "prev" }, prev.q ? el("p", { class: "prev-q" }, prev.q) : null, prev.a ? el("p", { class: "prev-a" }, prev.a) : null) : null;
+
+// Shown the moment something is sent, so the page never looks frozen while the next question is chosen.
+function renderWaiting(first, eyebrow) {
+  waitTimers.forEach(clearTimeout);
+  const status = el("p", { class: "status", role: "status" }, first);
+  app.replaceChildren(
+    el("p", { class: "eyebrow" }, eyebrow || "One moment"),
+    prevBlock(),
+    el("div", { class: "typing", "aria-hidden": "true" }, el("i"), el("i"), el("i")),
+    status);
+  waitTimers = [
+    setTimeout(() => { status.textContent = "Choosing the next question…"; }, 2500),
+    setTimeout(() => { status.textContent = "Still working. This one is taking a little longer."; }, 8000),
+    setTimeout(() => { status.textContent = "Still working. Your answer is saved, so you can wait or come back later."; }, 25000),
+  ];
+}
+// Send something and show the result. `shown` is the exchange to keep on screen while waiting.
+async function go(body, shown, first) {
   if (busy) return;
   busy = true; stopMic();
-  app.querySelectorAll("button, textarea, input").forEach((b) => (b.disabled = true));
-  const wait = app.querySelector(".wait"); if (wait) wait.textContent = waitText || "Thinking about what to ask next…";
-  const err = app.querySelector(".error"); if (err) err.textContent = "";
-  try { state = await call(body); busy = false; render(); }
-  catch (e) {
-    busy = false;
-    app.querySelectorAll("button, textarea, input").forEach((b) => (b.disabled = false));
-    if (wait) wait.textContent = "";
-    if (err) err.textContent = e.message + " Your answer is still here. Please try again.";
+  const before = prev, turnId = state && state.question ? state.question.id : null;
+  const eyebrow = (app.querySelector(".eyebrow") || {}).textContent;
+  if (shown) prev = shown;
+  renderWaiting(first || "Reading your answer…", shown ? eyebrow : null);
+  try {
+    state = await call(body);
+    if (turnId) clearDraft(turnId);
+    busy = false; waitTimers.forEach(clearTimeout); render(true);
+  } catch (e) {
+    busy = false; waitTimers.forEach(clearTimeout); prev = before;
+    if (state && state.stage) { render(false); const err = app.querySelector(".error"); if (err) err.textContent = e.message + " Nothing was lost. Please try again."; }
     else app.replaceChildren(el("p", { class: "error" }, e.message));
   }
 }
-const draftKey = () => "capture-draft-" + (state && state.question ? state.question.id : "");
-function saveDraft(v) { try { localStorage.setItem(draftKey(), v); } catch (e) {} }
-function loadDraft() { try { return localStorage.getItem(draftKey()) || ""; } catch (e) { return ""; } }
 
 // Voice: the browser's own dictation, where it has one.
 function stopMic() { if (recog) { try { recog.stop(); } catch (e) {} recog = null; } }
@@ -120,8 +157,9 @@ function micButton(box) {
   return b;
 }
 
-function render() {
+function render(fresh) {
   const s = state;
+  const arrive = fresh ? " arrive" : "";
   if (!token) return app.replaceChildren(el("h1", {}, "This page needs your personal link."), el("p", {}, "Please open the link you were sent."));
   if (s.stage === "new") return app.replaceChildren(
     el("p", { class: "eyebrow" }, "Day One · how we do the work"),
@@ -131,31 +169,32 @@ function render() {
     el("p", {}, "You can stop at any point. This link brings you back to where you left off."),
     el("p", {}, "I may ask for a real example, such as a past report. Examples go in a Day One shared folder and stay on Day One's own server. We want the shape of your output, not what it found."),
     el("p", { class: "small" }, "The questions are chosen by an AI model (Claude, made by Anthropic), so what you type or say here is sent to it. It is not used to train any model and is deleted from Anthropic's systems within 30 days. Please don't name clients, brands or products; \"a cardiology launch\" is enough."),
-    el("div", { class: "row" }, el("button", { class: "primary", onclick: () => go({ action: "start" }, "Getting started…") }, "Start")),
-    el("p", { class: "wait" }), el("p", { class: "error" }),
+    el("div", { class: "row" }, el("button", { class: "primary", onclick: () => go({ action: "start" }, null, "Getting your first question…") }, "Start")),
+    el("p", { class: "error" }),
   );
   if (s.stage === "finished") return app.replaceChildren(
     el("p", { class: "eyebrow" }, "Day One · how we do the work"),
-    el("h1", {}, `Thank you, ${s.name}. That is everything for now.`),
+    el("h1", { class: arrive.trim() }, `Thank you, ${s.name}. That is everything for now.`),
     el("p", {}, "Your answers are saved. If you think of something else, or have more time later, you can carry on."),
-    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => go({ action: "start" }, "Picking up…") }, "Carry on")),
-    el("p", { class: "wait" }), el("p", { class: "error" }),
+    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => { prev = null; go({ action: "start" }, null, "Picking up where we left off…"); } }, "Carry on")),
+    el("p", { class: "error" }),
   );
   const q = s.question;
-  const send = (extra, wait) => go({ action: "answer", turn_id: q.id, ...extra }, wait);
+  const send = (extra, said, first) => go({ action: "answer", turn_id: q.id, ...extra }, { q: q.kind === "summary" ? "What I took from you" : q.text, a: said }, first);
   const left = s.left > 0 ? `Up to ${s.left} more question${s.left === 1 ? "" : "s"}. Stop whenever you like.` : "Nearly done.";
 
   if (q.kind === "file") {
     const name = el("input", { type: "text", placeholder: "File name, so we can find it", "aria-label": "File name" });
     return app.replaceChildren(
       el("p", { class: "eyebrow" }, "An example, if you have one"),
-      el("p", { class: "question" }, q.text),
+      prevBlock(),
+      el("p", { class: "question" + arrive }, q.text),
       s.folder ? el("p", {}, el("a", { href: s.folder, target: "_blank", rel: "noopener" }, "Open the shared folder"), " (opens in a new tab), add the file, then tell me its name.") : null,
       name,
       el("div", { class: "row" },
-        el("button", { class: "primary", onclick: () => name.value.trim() ? send({ file_name: name.value.trim() }) : name.focus() }, "I've added it"),
-        el("button", { class: "quiet", onclick: () => send({}) }, "Not now")),
-      el("p", { class: "wait" }), el("p", { class: "error" }),
+        el("button", { class: "primary", onclick: () => name.value.trim() ? send({ file_name: name.value.trim() }, "Added: " + name.value.trim(), "Noting the file…") : name.focus() }, "I've added it"),
+        el("button", { class: "quiet", onclick: () => send({}, "Not now", "Moving on…") }, "Not now")),
+      el("p", { class: "error" }),
     );
   }
   if (q.kind === "summary") {
@@ -163,12 +202,12 @@ function render() {
     fix.style.minHeight = "110px";
     return app.replaceChildren(
       el("p", { class: "eyebrow" }, "What I took from you"),
-      el("p", { class: "summary" }, q.text),
+      el("p", { class: "summary" + arrive }, q.text),
       fix,
       el("div", { class: "row" },
-        el("button", { class: "primary", onclick: () => fix.value.trim() ? send({ text: fix.value.trim() }, "Saving…") : send({ ok: true }, "Saving…") }, "Done")),
+        el("button", { class: "primary", onclick: () => fix.value.trim() ? send({ text: fix.value.trim() }, fix.value.trim(), "Saving your correction…") : send({ ok: true }, "That's right", "Saving…") }, "Done")),
       el("p", { class: "small" }, "Press Done with the box empty if I have it right."),
-      el("p", { class: "wait" }), el("p", { class: "error" }),
+      el("p", { class: "error" }),
     );
   }
   const box = el("textarea", { placeholder: "Take as long as you like…", "aria-label": "Your answer" });
@@ -177,31 +216,32 @@ function render() {
   const who = el("input", { type: "text", placeholder: "Who would know? (optional)", "aria-label": "Who would know" });
   const dkPanel = el("div", { class: "panel", hidden: true },
     el("p", { class: "small" }, "No problem. If you can, tell me who to ask instead."), who,
-    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => send({ dont_know: true, who: who.value.trim() }) }, "Move on")));
+    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => send({ dont_know: true, who: who.value.trim() }, "I don't know." + (who.value.trim() ? " Ask " + who.value.trim() + "." : ""), "Noting that…") }, "Move on")));
   const pausePanel = el("div", { class: "panel", hidden: true },
     el("p", {}, "Everything so far is saved. Open the same link whenever you are ready and you will be back at this question."));
   const mic = micButton(box);
   app.replaceChildren(
     el("p", { class: "eyebrow" }, left),
-    el("p", { class: "question" }, q.text),
+    prevBlock(),
+    el("p", { class: "question" + arrive }, q.text),
     box,
     el("div", { class: "row" },
-      el("button", { class: "primary", onclick: () => box.value.trim() ? send({ text: box.value.trim() }) : box.focus() }, "Send"),
+      el("button", { class: "primary", onclick: () => box.value.trim() ? send({ text: box.value.trim() }, box.value.trim()) : box.focus() }, "Send"),
       mic,
       el("button", { class: "quiet", onclick: () => { dkPanel.hidden = !dkPanel.hidden; if (!dkPanel.hidden) who.focus(); } }, "I don't know. Ask someone else")),
     dkPanel,
-    el("p", { class: "wait" }), el("p", { class: "error" }),
+    el("p", { class: "error" }),
     el("div", { class: "links" },
       el("button", { onclick: () => { pausePanel.hidden = false; } }, "Pause and come back later"),
-      el("button", { onclick: () => send({ stop: true, text: box.value.trim() }, "Wrapping up…") }, "That is all I have time for")),
+      el("button", { onclick: () => send({ stop: true, text: box.value.trim() }, box.value.trim() || "That is all I have time for", "Wrapping up…") }, "That is all I have time for")),
     pausePanel,
   );
   box.focus();
 }
 
 (async () => {
-  if (!token) { state = {}; return render(); }
-  try { state = await call({ action: "state" }); render(); }
+  if (!token) { state = {}; return render(false); }
+  try { state = await call({ action: "state" }); render(false); }
   catch (e) { app.replaceChildren(el("h1", {}, "This link did not work."), el("p", {}, e.message), el("p", { class: "small" }, "Please check you opened the full link you were sent.")); }
 })();
 </script>
