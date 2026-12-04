@@ -19,9 +19,9 @@
   header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--faint); }
   header .title { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   header .acts { display: flex; gap: 6px; flex: none; }
-  .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+  .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
   .col { max-width: 720px; margin: 0 auto; padding: 0 20px; }
-  .thread { display: flex; flex-direction: column; gap: 14px; padding-top: 28px; padding-bottom: 24px; }
+  .thread { display: flex; flex-direction: column; gap: 14px; padding-top: 28px; padding-bottom: 16px; margin-top: auto; width: 100%; }
   .msg { max-width: 82%; padding: 11px 15px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; animation: in 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   .msg.a { align-self: flex-start; background: var(--white); border: 1px solid var(--faint); border-bottom-left-radius: 6px; }
   .msg.u { align-self: flex-end; background: var(--mint); border-bottom-right-radius: 6px; }
@@ -35,7 +35,7 @@
   .typing span { font-size: 14px; color: var(--muted); }
   @keyframes dot { 0%, 60%, 100% { opacity: 0.2; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
   @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  footer { flex: none; padding: 8px 0 14px; }
+  footer { flex: none; padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; min-height: 34px; }
   button { font: inherit; color: inherit; cursor: pointer; }
   .chip, .ghost { background: transparent; border: 1px solid var(--faint); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
@@ -69,7 +69,16 @@
   .welcome .small { font-size: 14px; color: var(--muted); margin-top: 20px; }
   .start { margin-top: 22px; background: var(--mint); border: 0; border-radius: 999px; padding: 12px 26px; font-weight: 600; }
   .start:hover { background: var(--mint-press); }
-  @media (max-width: 520px) { .msg { max-width: 90%; } header { padding: 10px 14px; } .col { padding: 0 14px; } }
+  @media (max-width: 520px) {
+    .msg { max-width: 88%; padding: 10px 14px; } .msg.a:has(.picks) { max-width: 100%; }
+    header { padding: 10px 14px; } .col { padding: 0 12px; }
+    .thread { gap: 10px; padding-top: 16px; padding-bottom: 10px; }
+    .chips { margin-bottom: 8px; min-height: 0; } .chip, .ghost { padding: 7px 13px; }
+    .composer { padding: 6px 6px 6px 16px; border-radius: 24px; }
+    .hint { font-size: 12px; margin-top: 6px; }
+    .pick { padding: 9px 0; } .pick label { min-width: 0; flex-basis: 100%; } .seg { margin-left: 28px; } .seg button { padding: 6px 12px; }
+    .welcome { padding: 7vh 18px 32px; }
+  }
   @media (prefers-reduced-motion: reduce) { .msg, .note { animation: none; } .dots i { animation: none; opacity: 0.6; } }
   [hidden] { display: none !important; }
 </style>
@@ -91,6 +100,7 @@ let thread = [];        // what is on screen: { r: "a" | "u" | "n", t: text, k?:
 let busy = false, recog = null, dontKnow = false, timers = [];
 let picks = new Map();  // ticked pieces of work: id -> true if they run it, false if they have worked on it
 let ui = {};            // the live elements
+const TOUCH = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -116,7 +126,7 @@ const store = {
   get(k) { try { return localStorage.getItem("capture-" + k + "-" + token); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem("capture-" + k + "-" + token, v); } catch (e) {} },
 };
-function saveThread() { store.set("thread", JSON.stringify(thread.filter((m) => !m.err).slice(-120))); }
+function saveThread() { store.set("thread", JSON.stringify(thread.filter((m) => !m.err && !m.local).slice(-120))); }
 function loadThread() { try { return JSON.parse(store.get("thread") || "[]"); } catch (e) { return []; } }
 
 function pickList(m) {
@@ -186,20 +196,37 @@ function refreshComposer() {
   const kind = q ? q.kind : null;
   const live = !!q && !busy;
   ui.box.disabled = !live; ui.mic && (ui.mic.disabled = !live);
-  const optional = dontKnow || kind === "summary" || kind === "pick";
+  const optional = kind === "summary" || kind === "pick";
   ui.send.disabled = !live || (!optional && !ui.box.value.trim());
-  ui.box.placeholder = !q ? "" : dontKnow ? "Who should I ask instead? (optional)" : kind === "file" ? "File name, so we can find it" : kind === "summary" ? "Anything I got wrong or missed?" : kind === "pick" ? "Also, I do… (optional)" : "Reply, as long as you like";
+  ui.box.placeholder = !q ? "" : dontKnow ? "Their name" : kind === "file" ? "File name, so we can find it" : kind === "summary" ? "Anything I got wrong or missed?" : kind === "pick" ? "Also, I do… (optional)" : "Reply, as long as you like";
   // One-tap replies above the box
   const chips = [];
-  if (live && kind === "text") chips.push(el("button", { class: "chip" + (dontKnow ? " on" : ""), onclick: () => { dontKnow = !dontKnow; refreshComposer(); ui.box.focus(); } }, "I don't know, ask someone else"));
+  if (live && kind === "text" && !dontKnow) chips.push(el("button", { class: "chip", onclick: startDontKnow }, "I don't know, ask someone else"));
+  if (live && dontKnow) chips.push(el("button", { class: "chip", onclick: () => submit({ dont_know: true, who: "" }, "I'm not sure who") }, "I'm not sure who"),
+    el("button", { class: "chip", onclick: cancelDontKnow }, "Actually, I can answer"));
   if (live && kind === "file") chips.push(el("button", { class: "chip", onclick: () => submit({}, "Not now") }, "Not now"));
   if (live && kind === "pick" && !picks.size && !ui.box.value.trim()) chips.push(el("button", { class: "chip", onclick: () => submit({ picks: [] }, "None of these") }, "None of these"));
   if (live && kind === "summary") chips.push(el("button", { class: "chip", onclick: () => submit({ ok: true }, "That's right") }, "That's right"));
   if (!busy && state && state.stage === "new") chips.push(el("button", { class: "chip", onclick: () => begin() }, "Start"));
   if (!busy && state && state.stage === "finished") chips.push(el("button", { class: "chip", onclick: () => begin("Picking up where we left off") }, "Carry on"));
   ui.chips.replaceChildren(...chips);
-  ui.hint.textContent = !q ? "" : dontKnow ? "Press send to move on." : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? (state.left > 0 ? `Up to ${state.left} more question${state.left === 1 ? "" : "s"}. Enter sends, Shift and Enter for a new line.` : "Nearly done.") : "";
-  ui.pause.hidden = ui.finish.hidden = !(live && kind === "text");
+  ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? (state.left > 0 ? `Up to ${state.left} more question${state.left === 1 ? "" : "s"}.${TOUCH ? "" : " Enter sends, Shift and Enter for a new line."}` : "Nearly done.") : "";
+  ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);
+}
+
+// "I don't know": say so in the thread at once, then ask who to try instead. Nothing goes to the server until they answer.
+function startDontKnow() {
+  if (busy || dontKnow || !state.question) return;
+  stopMic(); dontKnow = true;
+  ui.kept = ui.box.value; ui.box.value = ""; ui.box.style.height = "auto";
+  push({ r: "u", t: "I don't know", local: true });
+  push({ r: "a", t: "No problem. Who should I ask instead?", local: true });
+  refreshComposer(); ui.box.focus();
+}
+function cancelDontKnow() {
+  dontKnow = false;
+  while (thread.length && thread[thread.length - 1].local) { thread.pop(); ui.thread.lastElementChild && ui.thread.lastElementChild.remove(); }
+  ui.box.value = ui.kept || ""; onType(); ui.box.focus();
 }
 
 // Put whatever the server says comes next onto the thread.
@@ -230,6 +257,7 @@ async function submit(extra, shown) {
   ui.box.value = ""; ui.box.style.height = "auto"; refreshComposer(); showTyping();
   try {
     state = await call({ action: "answer", turn_id: q.id, ...extra });
+    thread.forEach((m) => { delete m.local; }); saveThread();   // the exchange is now part of the record
     store.set("draft", "");
     busy = false; hideTyping(); showNext();
   } catch (e) {
@@ -244,7 +272,7 @@ async function submit(extra, shown) {
 function sendFromBox() {
   const q = state && state.question, text = ui.box.value.trim();
   if (!q || busy) return;
-  if (dontKnow) return submit({ dont_know: true, who: text }, "I don't know." + (text ? " Ask " + text + "." : ""));
+  if (dontKnow) return text ? submit({ dont_know: true, who: text }, text) : null;
   if (q.kind === "file") return text ? submit({ file_name: text }, "Added: " + text) : null;
   if (q.kind === "summary") return text ? submit({ text }, text) : submit({ ok: true }, "That's right");
   if (q.kind === "pick") {
@@ -281,7 +309,7 @@ function chat() {
   ui.scroll = el("div", { class: "scroll" }, ui.thread);
   ui.box = el("textarea", { rows: 1, "aria-label": "Your reply" });
   ui.box.addEventListener("input", onType);
-  ui.box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendFromBox(); } });
+  ui.box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !TOUCH) { e.preventDefault(); sendFromBox(); } });
   ui.mic = SR ? el("button", { class: "icon mic", type: "button", "aria-label": "Talk instead of typing", "aria-pressed": "false", title: "Talk instead of typing", html: ICON.mic, onclick: toggleMic }) : null;
   ui.send = el("button", { class: "icon send", type: "button", "aria-label": "Send", title: "Send", html: ICON.send, onclick: sendFromBox });
   ui.chips = el("div", { class: "chips" });
