@@ -54,6 +54,14 @@
   .icon svg { width: 20px; height: 20px; }
   button:focus-visible, a:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
   .hint { margin: 8px 4px 0; font-size: 13px; color: var(--muted); text-align: center; min-height: 1.5em; }
+  /* The tick-list */
+  .picks { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; white-space: normal; }
+  .pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--faint); }
+  .pick label { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 180px; }
+  .pick input { width: 18px; height: 18px; accent-color: var(--ink); flex: none; }
+  .seg { display: inline-flex; border: 1px solid var(--faint); border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 4px 11px; font-size: 13px; }
+  .seg button[aria-pressed=true] { background: var(--ink); color: var(--white); }
   /* The opening screen */
   .welcome { max-width: 560px; margin: 0 auto; padding: 12vh 20px 40px; }
   .welcome h1 { font-size: clamp(26px, 4.5vw, 34px); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 20px; text-wrap: balance; }
@@ -81,6 +89,7 @@ const ICON = {
 let state = null;       // what the server says comes next
 let thread = [];        // what is on screen: { r: "a" | "u" | "n", t: text, k?: kind, id?: turn id, err?: true }
 let busy = false, recog = null, dontKnow = false, timers = [];
+let picks = new Map();  // ticked pieces of work: id -> true if they run it, false if they have worked on it
 let ui = {};            // the live elements
 
 function el(tag, attrs, ...kids) {
@@ -110,8 +119,22 @@ const store = {
 function saveThread() { store.set("thread", JSON.stringify(thread.filter((m) => !m.err).slice(-120))); }
 function loadThread() { try { return JSON.parse(store.get("thread") || "[]"); } catch (e) { return []; } }
 
+function pickList(m) {
+  const node = el("div", { class: "msg a" }, m.t, el("div", { class: "picks" }, m.opts.map((o) => {
+    const box = el("input", { type: "checkbox" });
+    const run = el("button", { type: "button", "aria-pressed": "true" }, "I run it"), part = el("button", { type: "button", "aria-pressed": "false" }, "I've worked on it");
+    const seg = el("div", { class: "seg", hidden: true }, run, part);
+    const set = (runs) => { picks.set(o.id, runs); run.setAttribute("aria-pressed", String(runs)); part.setAttribute("aria-pressed", String(!runs)); };
+    box.addEventListener("change", () => { seg.hidden = !box.checked; if (box.checked) set(true); else picks.delete(o.id); refreshComposer(); });
+    run.addEventListener("click", () => set(true)); part.addEventListener("click", () => set(false));
+    return el("div", { class: "pick" }, el("label", {}, box, o.name), seg);
+  })));
+  ui.pickNode = node; ui.pickItem = m;
+  return node;
+}
 function bubble(m) {
   if (m.r === "n") return el("div", { class: "note" + (m.err ? " err" : "") }, m.t);
+  if (m.r === "a" && m.k === "pick" && m.opts && state && state.question && state.question.id === m.id && !busy) return pickList(m);
   if (m.r === "a" && m.k === "file" && state && state.folder) {
     return el("div", { class: "msg a" }, m.t, "\n\n", el("a", { href: state.folder, target: "_blank", rel: "noopener" }, "Open the shared folder"), ", add the file, then send me its name.");
   }
@@ -163,18 +186,19 @@ function refreshComposer() {
   const kind = q ? q.kind : null;
   const live = !!q && !busy;
   ui.box.disabled = !live; ui.mic && (ui.mic.disabled = !live);
-  const optional = dontKnow || kind === "summary";
+  const optional = dontKnow || kind === "summary" || kind === "pick";
   ui.send.disabled = !live || (!optional && !ui.box.value.trim());
-  ui.box.placeholder = !q ? "" : dontKnow ? "Who should I ask instead? (optional)" : kind === "file" ? "File name, so we can find it" : kind === "summary" ? "Anything I got wrong or missed?" : "Reply, as long as you like";
+  ui.box.placeholder = !q ? "" : dontKnow ? "Who should I ask instead? (optional)" : kind === "file" ? "File name, so we can find it" : kind === "summary" ? "Anything I got wrong or missed?" : kind === "pick" ? "Also, I do… (optional)" : "Reply, as long as you like";
   // One-tap replies above the box
   const chips = [];
   if (live && kind === "text") chips.push(el("button", { class: "chip" + (dontKnow ? " on" : ""), onclick: () => { dontKnow = !dontKnow; refreshComposer(); ui.box.focus(); } }, "I don't know, ask someone else"));
   if (live && kind === "file") chips.push(el("button", { class: "chip", onclick: () => submit({}, "Not now") }, "Not now"));
+  if (live && kind === "pick" && !picks.size && !ui.box.value.trim()) chips.push(el("button", { class: "chip", onclick: () => submit({ picks: [] }, "None of these") }, "None of these"));
   if (live && kind === "summary") chips.push(el("button", { class: "chip", onclick: () => submit({ ok: true }, "That's right") }, "That's right"));
   if (!busy && state && state.stage === "new") chips.push(el("button", { class: "chip", onclick: () => begin() }, "Start"));
   if (!busy && state && state.stage === "finished") chips.push(el("button", { class: "chip", onclick: () => begin("Picking up where we left off") }, "Carry on"));
   ui.chips.replaceChildren(...chips);
-  ui.hint.textContent = !q ? "" : dontKnow ? "Press send to move on." : kind === "text" ? (state.left > 0 ? `Up to ${state.left} more question${state.left === 1 ? "" : "s"}. Enter sends, Shift and Enter for a new line.` : "Nearly done.") : "";
+  ui.hint.textContent = !q ? "" : dontKnow ? "Press send to move on." : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? (state.left > 0 ? `Up to ${state.left} more question${state.left === 1 ? "" : "s"}. Enter sends, Shift and Enter for a new line.` : "Nearly done.") : "";
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text");
 }
 
@@ -182,8 +206,11 @@ function refreshComposer() {
 function showNext() {
   const s = state;
   if (s.stage === "question") {
+    if (!thread.length && s.history && s.history.length) {   // another device or a cleared browser: rebuild from what was saved
+      for (const h of s.history) { push({ r: "a", t: h.q }); push({ r: "u", t: h.a }); }
+    }
     const last = [...thread].reverse().find((m) => m.r === "a");
-    if (!last || last.id !== s.question.id) push({ r: "a", t: s.question.text, k: s.question.kind, id: s.question.id });
+    if (!last || last.id !== s.question.id) { picks = new Map(); push({ r: "a", t: s.question.text, k: s.question.kind, id: s.question.id, opts: s.question.options }); }
   } else if (s.stage === "finished") {
     const done = `Thank you, ${s.name}. That is everything for now, and your answers are saved. If you think of something else, you can carry on.`;
     if (!thread.length || thread[thread.length - 1].t !== done) push({ r: "a", t: done });
@@ -198,6 +225,7 @@ async function submit(extra, shown) {
   const q = state.question, typed = ui.box.value;
   busy = true; stopMic();
   thread = thread.filter((m) => !m.err); ui.thread.querySelectorAll(".err").forEach((n) => n.remove());
+  if (ui.pickNode && q.kind === "pick") { const plain = el("div", { class: "msg a" }, q.text); ui.pickNode.replaceWith(plain); ui.pickNode = plain; }
   push({ r: "u", t: shown });
   ui.box.value = ""; ui.box.style.height = "auto"; refreshComposer(); showTyping();
   try {
@@ -207,6 +235,7 @@ async function submit(extra, shown) {
   } catch (e) {
     busy = false; hideTyping();
     thread.pop(); ui.thread.lastElementChild && ui.thread.lastElementChild.remove(); saveThread();   // take the unsent answer back out
+    if (q.kind === "pick" && ui.pickNode && ui.pickItem) { picks = new Map(); ui.pickNode.replaceWith(pickList(ui.pickItem)); }
     ui.box.value = typed; onType();
     push({ r: "n", err: true, t: "That did not send. Nothing was lost and your answer is back in the box. Please try again." });
     refreshComposer(); ui.box.focus();
@@ -218,6 +247,11 @@ function sendFromBox() {
   if (dontKnow) return submit({ dont_know: true, who: text }, "I don't know." + (text ? " Ask " + text + "." : ""));
   if (q.kind === "file") return text ? submit({ file_name: text }, "Added: " + text) : null;
   if (q.kind === "summary") return text ? submit({ text }, text) : submit({ ok: true }, "That's right");
+  if (q.kind === "pick") {
+    const names = (q.options || []).filter((o) => picks.has(o.id)).map((o) => `${o.name} (${picks.get(o.id) ? "I run it" : "I've worked on it"})`);
+    const said = [names.join("\n"), text ? "Also: " + text : ""].filter(Boolean).join("\n") || "None of these";
+    return submit({ picks: [...picks].map(([id, runs]) => ({ id, runs })), text }, said);
+  }
   if (text) submit({ text }, text);
 }
 async function begin(label) {

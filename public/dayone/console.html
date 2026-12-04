@@ -280,12 +280,22 @@ function render() {
   for (const t of D.turns) { const hit = t.mode !== "depth" && /^I don't know\. Ask (.+?)\.?$/.exec(t.answer || "");
     if (hit) suggest(hit[1], `Would know: "${t.question.slice(0, 70)}${t.question.length > 70 ? "…" : ""}"`, personName((D.sittings.find((x) => x.id === t.sitting_id) || {}).person_id)); }
   const suggested = [...sug.values()].sort((a, b) => b.by.size - a.by.size || a.name.localeCompare(b.name));
-  const hasLink = (name) => D.people.some((p) => !p.is_admin && (p.name.toLowerCase() === name.toLowerCase() || p.name.toLowerCase().split(" ")[0] === name.toLowerCase()));
+  const linked = (name) => D.people.find((p) => !p.is_admin && (p.name.toLowerCase() === name.toLowerCase() || p.name.toLowerCase().split(" ")[0] === name.toLowerCase()));
+  // A message for you to paste into Teams or email. Nothing is sent by the tool.
+  const messageFor = (g, p) => {
+    const started = D.sittings.some((x) => x.person_id === p.id), n = g.why.filter((w) => w.startsWith("Would know")).length, by = [...g.by].map((b) => b.split(" ")[0]).join(" and ");
+    const hi = `Hi ${p.name.split(" ")[0]},`;
+    return started
+      ? `${hi}\n\nThere ${n === 1 ? "is one more question" : "are a few more questions"} for you on how we do the work at Day One${by ? `, passed on by ${by}` : ""}. It is the same link as before and picks up where you left off:\n\n${linkFor(p)}\n\nThanks,\nKristian`
+      : `${hi}\n\nWe are mapping how Day One does its work, to help build InsightBrain. ${by || "A colleague"} thought you would be the right person for ${n === 1 ? "one of the questions" : "some of the questions"}. It is a short chat, one question at a time, and you can talk or type:\n\n${linkFor(p)}\n\nThe link is personal to you, so please don't forward it.\n\nThanks,\nKristian`;
+  };
   const suggestedBlock = [el("h3", {}, `Names people suggested (${suggested.length})`),
     suggested.length ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Name, as they said it"), el("th", {}, "Suggested for"), el("th", {}, "Suggested by"), el("th", {}, ""))),
       el("tbody", {}, suggested.map((g) => el("tr", {}, el("td", {}, g.name), el("td", {}, g.why.map((w) => el("div", {}, w))), el("td", {}, [...g.by].join(", ")),
-        el("td", {}, hasLink(g.name) ? el("span", { class: "muted" }, "Has a link") : el("button", { onclick: async (e) => { e.target.disabled = true; await call({ action: "add_person", name: g.name }); load(); } }, "Add and create link")))))) : el("p", { class: "muted" }, "None yet."),
-    el("p", { class: "small muted" }, "Nothing is sent to these people. This is your list to vet. Adding someone only creates their link under People, for you to send.")];
+        el("td", {}, linked(g.name)
+          ? el("button", { onclick: (e) => { navigator.clipboard.writeText(messageFor(g, linked(g.name))); e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy message"; }, 2500); } }, "Copy message")
+          : el("button", { onclick: async (e) => { e.target.disabled = true; await call({ action: "add_person", name: g.name }); load(); } }, "Add and create link")))))) : el("p", { class: "muted" }, "None yet."),
+    el("p", { class: "small muted" }, "Nothing is sent to these people. This is your list to vet. Add someone to create their link, then copy a ready-made message to paste into Teams or email. When they open the link, the questions passed to them come first.")];
 
   const recon = el("section", { id: "reconcile" }, el("h2", {}, "To reconcile"), suggestedBlock,
     el("h3", {}, `New ways of doing the work heard in interviews (${candidates.length})`),
