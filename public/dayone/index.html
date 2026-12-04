@@ -2,87 +2,97 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <title>How you do the work</title>
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/styles/tokens.css">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --paper: #efeeea; --ink: #303030; --mint: #51d4b2; --mint-ink: #1f5b4a; --coral: #FE1849;
-    --muted: rgba(48, 48, 48, 0.62); --faint: rgba(48, 48, 48, 0.35);
-    --serif: "Fraunces", "Times New Roman", Georgia, serif;
-    --sans: "Epilogue", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --paper: #efeeea; --ink: #303030; --mint: #51d4b2; --mint-press: #43b89a; --white: #ffffff;
+    --muted: rgba(48, 48, 48, 0.62); --faint: rgba(48, 48, 48, 0.16); --danger: #7a2326;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; background: var(--paper); color: var(--ink); }
-  body { font-family: var(--sans); font-size: 17px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
-  main { max-width: 720px; margin: 0 auto; padding: 9vh 24px 96px; }
-  .eyebrow { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 28px; }
-  h1, .question { font-family: var(--serif); font-weight: 400; line-height: 1.22; margin: 0 0 28px; text-wrap: balance; }
-  h1 { font-size: clamp(30px, 5vw, 42px); }
-  .question { font-size: clamp(26px, 4.4vw, 36px); }
-  .summary { font-family: var(--serif); font-size: 20px; line-height: 1.5; white-space: pre-wrap; margin: 0 0 28px; }
-  p { margin: 0 0 16px; max-width: 62ch; }
-  .small { font-size: 15px; color: var(--muted); }
-  textarea, input[type=text] {
-    width: 100%; font: inherit; color: inherit; background: #fff; border: 1.5px solid var(--ink); border-radius: 10px; padding: 14px 16px;
-  }
-  textarea { min-height: 150px; resize: vertical; }
-  textarea:focus, input:focus, button:focus-visible, a:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
-  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
-  button { font: inherit; font-weight: 500; cursor: pointer; border-radius: 999px; padding: 12px 22px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); }
-  button.primary { background: var(--mint); }
-  button.primary:hover { background: #43b89a; }
-  button.quiet { border-color: var(--faint); }
-  button:disabled { opacity: 0.45; cursor: default; }
-  button.mic[aria-pressed=true] { background: var(--ink); color: var(--paper); }
-  .links { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 8px 24px; }
-  .links button { border: 0; padding: 0; border-radius: 0; font-weight: 400; font-size: 15px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-  a { color: inherit; text-underline-offset: 3px; }
-  .panel { margin-top: 16px; padding: 16px; border: 1.5px solid var(--faint); border-radius: 10px; }
-  .error { color: #7a2326; margin-top: 16px; }
-  .wait { color: var(--muted); margin-top: 16px; min-height: 1.5em; }
-  /* The last exchange, kept small above the current question */
-  .prev { margin: 0 0 28px; display: flex; flex-direction: column; gap: 12px; }
-  .prev-q { font-family: var(--serif); font-size: 17px; line-height: 1.4; color: var(--muted); margin: 0; max-width: 56ch; }
-  .prev-a { align-self: flex-end; max-width: 85%; background: #fff; border: 1.5px solid var(--faint); border-radius: 14px 14px 4px 14px; padding: 10px 14px; font-size: 15px; line-height: 1.45; margin: 0;
-    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .typing { display: inline-flex; align-items: center; gap: 7px; padding: 14px 18px; border: 1.5px solid var(--faint); border-radius: 14px 14px 14px 4px; background: #fff; }
-  .typing i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); animation: dot 1.2s infinite ease-in-out; }
-  .typing i:nth-child(2) { animation-delay: 0.15s; } .typing i:nth-child(3) { animation-delay: 0.3s; }
-  @keyframes dot { 0%, 60%, 100% { opacity: 0.2; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
-  .status { margin: 14px 0 0; font-size: 15px; color: var(--muted); min-height: 1.5em; }
-  .arrive { animation: arrive 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both; transform-origin: left top; }
-  @keyframes arrive { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .typing i, .arrive { animation: none; } .typing i { opacity: 0.6; } }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); }
+  body { font-family: var(--sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  .app { height: 100dvh; display: flex; flex-direction: column; }
+  header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--faint); }
+  header .title { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header .acts { display: flex; gap: 6px; flex: none; }
+  .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+  .col { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+  .thread { display: flex; flex-direction: column; gap: 14px; padding-top: 28px; padding-bottom: 24px; }
+  .msg { max-width: 82%; padding: 11px 15px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; animation: in 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .msg.a { align-self: flex-start; background: var(--white); border: 1px solid var(--faint); border-bottom-left-radius: 6px; }
+  .msg.u { align-self: flex-end; background: var(--mint); border-bottom-right-radius: 6px; }
+  .msg.a a { color: inherit; font-weight: 500; text-underline-offset: 3px; }
+  .note { align-self: center; font-size: 14px; color: var(--muted); text-align: center; max-width: 46ch; animation: in 240ms both; }
+  .note.err { color: var(--danger); }
+  .typing { display: inline-flex; align-items: center; gap: 10px; }
+  .dots { display: inline-flex; gap: 5px; padding: 5px 0; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); animation: dot 1.2s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay: 0.15s; } .dots i:nth-child(3) { animation-delay: 0.3s; }
+  .typing span { font-size: 14px; color: var(--muted); }
+  @keyframes dot { 0%, 60%, 100% { opacity: 0.2; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  footer { flex: none; padding: 8px 0 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; min-height: 34px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .chip, .ghost { background: transparent; border: 1px solid var(--faint); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+  .chip { background: var(--white); }
+  .chip:hover, .ghost:hover { border-color: var(--ink); }
+  .chip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
+  .composer { display: flex; align-items: flex-end; gap: 6px; background: var(--white); border: 1px solid var(--faint); border-radius: 26px; padding: 8px 8px 8px 18px; }
+  .composer:focus-within { border-color: var(--ink); }
+  .composer textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; font: inherit; color: inherit; padding: 8px 0; max-height: 220px; min-height: 40px; line-height: 1.5; }
+  .icon { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; }
+  .icon:hover { background: var(--paper); }
+  .icon.send { background: var(--mint); }
+  .icon.send:hover { background: var(--mint-press); }
+  .icon.send:disabled { background: var(--paper); cursor: default; opacity: 0.6; }
+  .icon.mic[aria-pressed=true] { background: var(--ink); color: var(--white); }
+  .icon svg { width: 20px; height: 20px; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+  .hint { margin: 8px 4px 0; font-size: 13px; color: var(--muted); text-align: center; min-height: 1.5em; }
+  /* The opening screen */
+  .welcome { max-width: 560px; margin: 0 auto; padding: 12vh 20px 40px; }
+  .welcome h1 { font-size: clamp(26px, 4.5vw, 34px); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 20px; text-wrap: balance; }
+  .welcome p { margin: 0 0 12px; }
+  .welcome .small { font-size: 14px; color: var(--muted); margin-top: 20px; }
+  .start { margin-top: 22px; background: var(--mint); border: 0; border-radius: 999px; padding: 12px 26px; font-weight: 600; }
+  .start:hover { background: var(--mint-press); }
+  @media (max-width: 520px) { .msg { max-width: 90%; } header { padding: 10px 14px; } .col { padding: 0 14px; } }
+  @media (prefers-reduced-motion: reduce) { .msg, .note { animation: none; } .dots i { animation: none; opacity: 0.6; } }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<main id="app" aria-live="polite"><p class="small">One moment…</p></main>
+<div class="app" id="app"></div>
 
 <script>
 const API = "https://upflzhglbfkslwysopll.supabase.co/functions/v1/capture";
 // The private link carries the key after the # so it is not sent to the web server. ?t= still works.
 const token = decodeURIComponent(location.hash.slice(1)) || new URLSearchParams(location.search).get("t") || "";
 const app = document.getElementById("app");
-let state = null, busy = false, recog = null;
-let prev = null;        // the last exchange: { q, a }
-let waitTimers = [];
+const ICON = {
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>',
+};
+let state = null;       // what the server says comes next
+let thread = [];        // what is on screen: { r: "a" | "u" | "n", t: text, k?: kind, id?: turn id, err?: true }
+let busy = false, recog = null, dontKnow = false, timers = [];
+let ui = {};            // the live elements
 
-// Small helper for building elements without writing HTML strings.
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === "class") n.className = v;
+    else if (k === "html") n.innerHTML = v;            // only ever used with the fixed icons above
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else if (v === true) n.setAttribute(k, "");
     else if (v !== false && v != null) n.setAttribute(k, v);
   }
-  for (const kid of kids.flat(Infinity)) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(kid));
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) n.append(kid.nodeType ? kid : document.createTextNode(kid));
   return n;
 }
 async function call(body) {
@@ -91,158 +101,177 @@ async function call(body) {
   if (!r.ok) throw new Error(data.error || "Something went wrong.");
   return data;
 }
-const draftKey = (id) => "capture-draft-" + (id || (state && state.question ? state.question.id : ""));
-function saveDraft(v) { try { localStorage.setItem(draftKey(), v); } catch (e) {} }
-function loadDraft() { try { return localStorage.getItem(draftKey()) || ""; } catch (e) { return ""; } }
-function clearDraft(id) { try { localStorage.removeItem(draftKey(id)); } catch (e) {} }
 
-const prevBlock = () => prev ? el("div", { class: "prev" }, prev.q ? el("p", { class: "prev-q" }, prev.q) : null, prev.a ? el("p", { class: "prev-a" }, prev.a) : null) : null;
+// The conversation is kept in this browser so it is still there when the person comes back.
+const store = {
+  get(k) { try { return localStorage.getItem("capture-" + k + "-" + token); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem("capture-" + k + "-" + token, v); } catch (e) {} },
+};
+function saveThread() { store.set("thread", JSON.stringify(thread.filter((m) => !m.err).slice(-120))); }
+function loadThread() { try { return JSON.parse(store.get("thread") || "[]"); } catch (e) { return []; } }
 
-// Shown the moment something is sent, so the page never looks frozen while the next question is chosen.
-function renderWaiting(first, eyebrow) {
-  waitTimers.forEach(clearTimeout);
-  const status = el("p", { class: "status", role: "status" }, first);
-  app.replaceChildren(
-    el("p", { class: "eyebrow" }, eyebrow || "One moment"),
-    prevBlock(),
-    el("div", { class: "typing", "aria-hidden": "true" }, el("i"), el("i"), el("i")),
-    status);
-  waitTimers = [
-    setTimeout(() => { status.textContent = "Choosing the next question…"; }, 2500),
-    setTimeout(() => { status.textContent = "Still working. This one is taking a little longer."; }, 8000),
-    setTimeout(() => { status.textContent = "Still working. Your answer is saved, so you can wait or come back later."; }, 25000),
+function bubble(m) {
+  if (m.r === "n") return el("div", { class: "note" + (m.err ? " err" : "") }, m.t);
+  if (m.r === "a" && m.k === "file" && state && state.folder) {
+    return el("div", { class: "msg a" }, m.t, "\n\n", el("a", { href: state.folder, target: "_blank", rel: "noopener" }, "Open the shared folder"), ", add the file, then send me its name.");
+  }
+  return el("div", { class: "msg " + m.r }, m.t);
+}
+function push(m) { thread.push(m); if (ui.thread) { ui.thread.append(bubble(m)); toBottom(); } saveThread(); }
+window.addEventListener("resize", () => toBottom());
+function toBottom() { requestAnimationFrame(() => { if (ui.scroll) ui.scroll.scrollTop = ui.scroll.scrollHeight; }); }
+
+function showTyping(label) {
+  hideTyping();
+  const status = el("span", {}, label || "");
+  ui.typing = el("div", { class: "msg a typing", role: "status" }, el("span", { class: "dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")), status);
+  ui.thread.append(ui.typing); toBottom();
+  timers = [
+    setTimeout(() => { status.textContent = "Still working. This one is taking a little longer."; toBottom(); }, 8000),
+    setTimeout(() => { status.textContent = "Still working. Your answer is saved, so you can wait or come back later."; toBottom(); }, 25000),
   ];
 }
-// Send something and show the result. `shown` is the exchange to keep on screen while waiting.
-async function go(body, shown, first) {
-  if (busy) return;
-  busy = true; stopMic();
-  const before = prev, turnId = state && state.question ? state.question.id : null;
-  const eyebrow = (app.querySelector(".eyebrow") || {}).textContent;
-  if (shown) prev = shown;
-  renderWaiting(first || "Reading your answer…", shown ? eyebrow : null);
-  try {
-    state = await call(body);
-    if (turnId) clearDraft(turnId);
-    busy = false; waitTimers.forEach(clearTimeout); render(true);
-  } catch (e) {
-    busy = false; waitTimers.forEach(clearTimeout); prev = before;
-    if (state && state.stage) { render(false); const err = app.querySelector(".error"); if (err) err.textContent = e.message + " Nothing was lost. Please try again."; }
-    else app.replaceChildren(el("p", { class: "error" }, e.message));
-  }
-}
+function hideTyping() { timers.forEach(clearTimeout); timers = []; if (ui.typing) { ui.typing.remove(); ui.typing = null; } }
 
 // Voice: the browser's own dictation, where it has one.
-function stopMic() { if (recog) { try { recog.stop(); } catch (e) {} recog = null; } }
-function micButton(box) {
+function stopMic() { if (recog) { try { recog.stop(); } catch (e) {} recog = null; } if (ui.mic) ui.mic.setAttribute("aria-pressed", "false"); }
+function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return null;
-  const b = el("button", { class: "mic", type: "button", "aria-pressed": "false" }, "Talk instead");
-  b.addEventListener("click", () => {
-    if (recog) { stopMic(); b.setAttribute("aria-pressed", "false"); b.textContent = "Talk instead"; return; }
-    const r = new SR(); r.lang = "en-GB"; r.continuous = true; r.interimResults = true;
-    const base = box.value ? box.value.replace(/\s*$/, " ") : "";
-    let finalText = "";
-    r.onresult = (ev) => {
-      let interim = "";
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript + " "; else interim += ev.results[i][0].transcript;
-      }
-      box.value = base + finalText + interim; saveDraft(box.value);
-    };
-    r.onend = () => { if (recog === r) { recog = null; b.setAttribute("aria-pressed", "false"); b.textContent = "Talk instead"; } };
-    r.onerror = () => {};
-    recog = r; r.start(); b.setAttribute("aria-pressed", "true"); b.textContent = "Listening. Tap to stop";
-  });
-  return b;
+  if (recog) return stopMic();
+  const r = new SR(); r.lang = "en-GB"; r.continuous = true; r.interimResults = true;
+  const base = ui.box.value ? ui.box.value.replace(/\s*$/, " ") : "";
+  let finalText = "";
+  r.onresult = (ev) => {
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript + " "; else interim += ev.results[i][0].transcript;
+    }
+    ui.box.value = base + finalText + interim; onType();
+  };
+  r.onend = () => { if (recog === r) stopMic(); };
+  r.onerror = () => {};
+  recog = r; r.start(); ui.mic.setAttribute("aria-pressed", "true");
 }
 
-function render(fresh) {
+function onType() {
+  ui.box.style.height = "auto"; ui.box.style.height = Math.min(ui.box.scrollHeight, 220) + "px";
+  if (state && state.question) store.set("draft", JSON.stringify({ id: state.question.id, v: ui.box.value }));
+  refreshComposer();
+}
+function refreshComposer() {
+  const q = state && state.question;
+  const kind = q ? q.kind : null;
+  const live = !!q && !busy;
+  ui.box.disabled = !live; ui.mic && (ui.mic.disabled = !live);
+  const optional = dontKnow || kind === "summary";
+  ui.send.disabled = !live || (!optional && !ui.box.value.trim());
+  ui.box.placeholder = !q ? "" : dontKnow ? "Who should I ask instead? (optional)" : kind === "file" ? "File name, so we can find it" : kind === "summary" ? "Anything I got wrong or missed?" : "Reply, as long as you like";
+  // One-tap replies above the box
+  const chips = [];
+  if (live && kind === "text") chips.push(el("button", { class: "chip" + (dontKnow ? " on" : ""), onclick: () => { dontKnow = !dontKnow; refreshComposer(); ui.box.focus(); } }, "I don't know, ask someone else"));
+  if (live && kind === "file") chips.push(el("button", { class: "chip", onclick: () => submit({}, "Not now") }, "Not now"));
+  if (live && kind === "summary") chips.push(el("button", { class: "chip", onclick: () => submit({ ok: true }, "That's right") }, "That's right"));
+  if (!busy && state && state.stage === "new") chips.push(el("button", { class: "chip", onclick: () => begin() }, "Start"));
+  if (!busy && state && state.stage === "finished") chips.push(el("button", { class: "chip", onclick: () => begin("Picking up where we left off") }, "Carry on"));
+  ui.chips.replaceChildren(...chips);
+  ui.hint.textContent = !q ? "" : dontKnow ? "Press send to move on." : kind === "text" ? (state.left > 0 ? `Up to ${state.left} more question${state.left === 1 ? "" : "s"}. Enter sends, Shift and Enter for a new line.` : "Nearly done.") : "";
+  ui.pause.hidden = ui.finish.hidden = !(live && kind === "text");
+}
+
+// Put whatever the server says comes next onto the thread.
+function showNext() {
   const s = state;
-  const arrive = fresh ? " arrive" : "";
-  if (!token) return app.replaceChildren(el("h1", {}, "This page needs your personal link."), el("p", {}, "Please open the link you were sent."));
-  if (s.stage === "new") return app.replaceChildren(
-    el("p", { class: "eyebrow" }, "Day One · how we do the work"),
-    el("h1", {}, `Hello ${s.name}. I'd like to ask you how you actually do your work.`),
-    el("p", {}, "It is a conversation, one question at a time, about 20 questions at most. Talk or type, and ramble as much as you like: the detail is the useful part."),
-    el("p", {}, "If you don't know something, say so. There is a button for it on every question, and it tells us who to ask instead."),
+  if (s.stage === "question") {
+    const last = [...thread].reverse().find((m) => m.r === "a");
+    if (!last || last.id !== s.question.id) push({ r: "a", t: s.question.text, k: s.question.kind, id: s.question.id });
+  } else if (s.stage === "finished") {
+    const done = `Thank you, ${s.name}. That is everything for now, and your answers are saved. If you think of something else, you can carry on.`;
+    if (!thread.length || thread[thread.length - 1].t !== done) push({ r: "a", t: done });
+  }
+  dontKnow = false; refreshComposer();
+  if (!ui.box.disabled) ui.box.focus();
+}
+
+// Send an answer: show it at once, then wait for the next question.
+async function submit(extra, shown) {
+  if (busy || !state.question) return;
+  const q = state.question, typed = ui.box.value;
+  busy = true; stopMic();
+  thread = thread.filter((m) => !m.err); ui.thread.querySelectorAll(".err").forEach((n) => n.remove());
+  push({ r: "u", t: shown });
+  ui.box.value = ""; ui.box.style.height = "auto"; refreshComposer(); showTyping();
+  try {
+    state = await call({ action: "answer", turn_id: q.id, ...extra });
+    store.set("draft", "");
+    busy = false; hideTyping(); showNext();
+  } catch (e) {
+    busy = false; hideTyping();
+    thread.pop(); ui.thread.lastElementChild && ui.thread.lastElementChild.remove(); saveThread();   // take the unsent answer back out
+    ui.box.value = typed; onType();
+    push({ r: "n", err: true, t: "That did not send. Nothing was lost and your answer is back in the box. Please try again." });
+    refreshComposer(); ui.box.focus();
+  }
+}
+function sendFromBox() {
+  const q = state && state.question, text = ui.box.value.trim();
+  if (!q || busy) return;
+  if (dontKnow) return submit({ dont_know: true, who: text }, "I don't know." + (text ? " Ask " + text + "." : ""));
+  if (q.kind === "file") return text ? submit({ file_name: text }, "Added: " + text) : null;
+  if (q.kind === "summary") return text ? submit({ text }, text) : submit({ ok: true }, "That's right");
+  if (text) submit({ text }, text);
+}
+async function begin(label) {
+  if (busy) return;
+  busy = true;
+  if (!ui.thread) chat();
+  refreshComposer(); showTyping(label);
+  try { state = await call({ action: "start" }); busy = false; hideTyping(); showNext(); }
+  catch (e) { busy = false; hideTyping(); push({ r: "n", err: true, t: e.message + " Please try again." }); state = state || { stage: "finished" }; refreshComposer(); }
+}
+
+// ---- the two screens ----
+function welcome() {
+  ui = {};
+  app.replaceChildren(el("div", { class: "scroll" }, el("div", { class: "welcome" },
+    el("h1", {}, `Hello ${state.name}. I'd like to ask how you actually do your work.`),
+    el("p", {}, "It is a conversation of about 20 questions at most. Talk or type, and ramble as much as you like: the detail is the useful part."),
+    el("p", {}, "If you don't know something, say so. There is a button for it, and it tells us who to ask instead."),
     el("p", {}, "You can stop at any point. This link brings you back to where you left off."),
     el("p", {}, "I may ask for a real example, such as a past report. Examples go in a Day One shared folder and stay on Day One's own server. We want the shape of your output, not what it found."),
-    el("p", { class: "small" }, "The questions are chosen by an AI model (Claude, made by Anthropic), so what you type or say here is sent to it. It is not used to train any model and is deleted from Anthropic's systems within 30 days. Please don't name clients, brands or products; \"a cardiology launch\" is enough."),
-    el("div", { class: "row" }, el("button", { class: "primary", onclick: () => go({ action: "start" }, null, "Getting your first question…") }, "Start")),
-    el("p", { class: "error" }),
-  );
-  if (s.stage === "finished") return app.replaceChildren(
-    el("p", { class: "eyebrow" }, "Day One · how we do the work"),
-    el("h1", { class: arrive.trim() }, `Thank you, ${s.name}. That is everything for now.`),
-    el("p", {}, "Your answers are saved. If you think of something else, or have more time later, you can carry on."),
-    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => { prev = null; go({ action: "start" }, null, "Picking up where we left off…"); } }, "Carry on")),
-    el("p", { class: "error" }),
-  );
-  const q = s.question;
-  const send = (extra, said, first) => go({ action: "answer", turn_id: q.id, ...extra }, { q: q.kind === "summary" ? "What I took from you" : q.text, a: said }, first);
-  const left = s.left > 0 ? `Up to ${s.left} more question${s.left === 1 ? "" : "s"}. Stop whenever you like.` : "Nearly done.";
-
-  if (q.kind === "file") {
-    const name = el("input", { type: "text", placeholder: "File name, so we can find it", "aria-label": "File name" });
-    return app.replaceChildren(
-      el("p", { class: "eyebrow" }, "An example, if you have one"),
-      prevBlock(),
-      el("p", { class: "question" + arrive }, q.text),
-      s.folder ? el("p", {}, el("a", { href: s.folder, target: "_blank", rel: "noopener" }, "Open the shared folder"), " (opens in a new tab), add the file, then tell me its name.") : null,
-      name,
-      el("div", { class: "row" },
-        el("button", { class: "primary", onclick: () => name.value.trim() ? send({ file_name: name.value.trim() }, "Added: " + name.value.trim(), "Noting the file…") : name.focus() }, "I've added it"),
-        el("button", { class: "quiet", onclick: () => send({}, "Not now", "Moving on…") }, "Not now")),
-      el("p", { class: "error" }),
-    );
-  }
-  if (q.kind === "summary") {
-    const fix = el("textarea", { placeholder: "Anything I got wrong or missed? Leave empty if it is right.", "aria-label": "Corrections" });
-    fix.style.minHeight = "110px";
-    return app.replaceChildren(
-      el("p", { class: "eyebrow" }, "What I took from you"),
-      el("p", { class: "summary" + arrive }, q.text),
-      fix,
-      el("div", { class: "row" },
-        el("button", { class: "primary", onclick: () => fix.value.trim() ? send({ text: fix.value.trim() }, fix.value.trim(), "Saving your correction…") : send({ ok: true }, "That's right", "Saving…") }, "Done")),
-      el("p", { class: "small" }, "Press Done with the box empty if I have it right."),
-      el("p", { class: "error" }),
-    );
-  }
-  const box = el("textarea", { placeholder: "Take as long as you like…", "aria-label": "Your answer" });
-  box.value = loadDraft();
-  box.addEventListener("input", () => saveDraft(box.value));
-  const who = el("input", { type: "text", placeholder: "Who would know? (optional)", "aria-label": "Who would know" });
-  const dkPanel = el("div", { class: "panel", hidden: true },
-    el("p", { class: "small" }, "No problem. If you can, tell me who to ask instead."), who,
-    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => send({ dont_know: true, who: who.value.trim() }, "I don't know." + (who.value.trim() ? " Ask " + who.value.trim() + "." : ""), "Noting that…") }, "Move on")));
-  const pausePanel = el("div", { class: "panel", hidden: true },
-    el("p", {}, "Everything so far is saved. Open the same link whenever you are ready and you will be back at this question."));
-  const mic = micButton(box);
+    el("button", { class: "start", onclick: () => begin() }, "Start"),
+    el("p", { class: "small" }, "The questions are chosen by an AI model (Claude, made by Anthropic), so what you type or say here is sent to it. It is not used to train any model and is deleted from Anthropic's systems within 30 days. Please don't name clients, brands or products; \"a cardiology launch\" is enough."))));
+}
+function chat() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  ui.thread = el("div", { class: "col thread", role: "log", "aria-live": "polite" }, thread.map(bubble));
+  ui.scroll = el("div", { class: "scroll" }, ui.thread);
+  ui.box = el("textarea", { rows: 1, "aria-label": "Your reply" });
+  ui.box.addEventListener("input", onType);
+  ui.box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendFromBox(); } });
+  ui.mic = SR ? el("button", { class: "icon mic", type: "button", "aria-label": "Talk instead of typing", "aria-pressed": "false", title: "Talk instead of typing", html: ICON.mic, onclick: toggleMic }) : null;
+  ui.send = el("button", { class: "icon send", type: "button", "aria-label": "Send", title: "Send", html: ICON.send, onclick: sendFromBox });
+  ui.chips = el("div", { class: "chips" });
+  ui.hint = el("p", { class: "hint" });
+  ui.pause = el("button", { class: "ghost", onclick: () => push({ r: "n", t: "Everything so far is saved. Open the same link whenever you are ready and you will be back at this question." }) }, "Pause");
+  ui.finish = el("button", { class: "ghost", onclick: () => submit({ stop: true, text: ui.box.value.trim() }, ui.box.value.trim() || "That is all I have time for") }, "Finish");
   app.replaceChildren(
-    el("p", { class: "eyebrow" }, left),
-    prevBlock(),
-    el("p", { class: "question" + arrive }, q.text),
-    box,
-    el("div", { class: "row" },
-      el("button", { class: "primary", onclick: () => box.value.trim() ? send({ text: box.value.trim() }, box.value.trim()) : box.focus() }, "Send"),
-      mic,
-      el("button", { class: "quiet", onclick: () => { dkPanel.hidden = !dkPanel.hidden; if (!dkPanel.hidden) who.focus(); } }, "I don't know. Ask someone else")),
-    dkPanel,
-    el("p", { class: "error" }),
-    el("div", { class: "links" },
-      el("button", { onclick: () => { pausePanel.hidden = false; } }, "Pause and come back later"),
-      el("button", { onclick: () => send({ stop: true, text: box.value.trim() }, box.value.trim() || "That is all I have time for", "Wrapping up…") }, "That is all I have time for")),
-    pausePanel,
-  );
-  box.focus();
+    el("header", {}, el("div", { class: "title" }, "Day One · how we do the work"), el("div", { class: "acts" }, ui.pause, ui.finish)),
+    ui.scroll,
+    el("footer", {}, el("div", { class: "col" }, ui.chips, el("div", { class: "composer" }, ui.box, ui.mic, ui.send), ui.hint)));
+  toBottom();
 }
 
 (async () => {
-  if (!token) { state = {}; return render(false); }
-  try { state = await call({ action: "state" }); render(false); }
-  catch (e) { app.replaceChildren(el("h1", {}, "This link did not work."), el("p", {}, e.message), el("p", { class: "small" }, "Please check you opened the full link you were sent.")); }
+  const fail = (h, p) => app.replaceChildren(el("div", { class: "welcome" }, el("h1", {}, h), el("p", {}, p)));
+  if (!token) return fail("This page needs your personal link.", "Please open the link you were sent.");
+  try { state = await call({ action: "state" }); }
+  catch (e) { return fail("This link did not work.", e.message + " Please check you opened the full link you were sent."); }
+  thread = loadThread();
+  if (state.stage === "new" && !thread.length) return welcome();
+  chat();
+  if (state.stage === "new") return begin("Picking up where we left off");
+  showNext();
+  try { const d = JSON.parse(store.get("draft") || "null"); if (d && state.question && d.id === state.question.id && d.v) { ui.box.value = d.v; onType(); } } catch (e) {}
 })();
 </script>
 </body>
