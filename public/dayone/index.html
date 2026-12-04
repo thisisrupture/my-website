@@ -26,6 +26,7 @@
   .now i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mint); }
   .now .k { font-weight: 400; color: var(--muted); margin-right: -4px; }
   .now .n { font-weight: 400; color: var(--muted); padding-left: 10px; margin-left: 2px; border-left: 1px solid var(--faint); }
+  .now .n.solo { padding-left: 0; margin-left: 0; border-left: 0; }
   .saved { font-size: 13px; color: var(--muted); margin-right: 6px; white-space: nowrap; align-self: center; }
   .prog { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; }
   .prog i { display: block; height: 3px; width: 0; background: var(--mint); transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -327,9 +328,10 @@ function refreshComposer() {
   ui.hint.classList.toggle("time", !!q && !dontKnow && kind === "text");
   // The top bar: what we are on, whether it is saved, and how far through their work they are
   const cur = list.find((w) => w.state === "now"), covered = list.filter((w) => w.state === "done").length;
-  const where = !q ? "" : cur ? cur.name : kind === "summary" ? "Checking what I took from you" : list.length && covered === list.length ? "All covered" : list.length ? "Between pieces of work" : "Getting started";
-  ui.now.hidden = !where;
-  ui.now.replaceChildren(...(where ? [el("i", { "aria-hidden": "true" }), cur ? el("span", { class: "k" }, "Now talking about ") : null, where, list.length ? el("span", { class: "n" }, `${covered} of ${list.length} covered`) : null].filter(Boolean) : []));
+  const where = !q ? "" : cur ? cur.name : kind === "file" ? "Adding a file" : kind === "summary" ? "Checking what I took from you" : kind === "pick" ? "Building your list"
+    : list.length && covered === list.length ? "All covered" : list.length ? "" : "Getting started";
+  ui.now.hidden = !q || (!where && !list.length);
+  ui.now.replaceChildren(...[el("i", { "aria-hidden": "true" }), cur ? el("span", { class: "k" }, "Now talking about ") : null, where || null, list.length ? el("span", { class: where ? "n" : "n solo" }, `${covered} of ${list.length} covered`) : null].filter(Boolean));
   ui.saved.textContent = busy ? "Saving\u2026" : thread.some((m) => m.r === "u") ? "\u2713 Saved" : "";
   ui.prog.firstChild.style.width = (list.length ? Math.round((covered + (cur ? 0.5 : 0)) / list.length * 100) : 0) + "%";
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);
