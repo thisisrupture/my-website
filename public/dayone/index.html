@@ -155,12 +155,19 @@ function pickList(m) {
   ui.pickNode = node; ui.pickItem = m;
   return node;
 }
+// The folder opens in a small window at the side, so the conversation stays in view. Phones open it the usual way.
+function openFolder(e, url) {
+  if (TOUCH) return;
+  const w = 560, h = Math.min(760, screen.availHeight - 80);
+  const win = window.open(url, "dayone-folder", `popup=yes,width=${w},height=${h},left=${Math.max(0, screen.availWidth - w - 20)},top=40`);
+  if (win) { e.preventDefault(); try { win.focus(); } catch (_) {} }
+}
 function bubble(m) {
   if (m.r === "n") return el("div", { class: "note" + (m.err ? " err" : "") }, m.t);
   if (m.r === "a" && m.k === "pick" && m.opts && state && state.question && state.question.id === m.id && !busy) return pickList(m);
   const f = m.f && m.f.url ? m.f : state && state.folder ? { name: "shared", url: state.folder } : null;
   if (m.r === "a" && m.k === "file" && f) {
-    return el("div", { class: "msg a" }, m.t, "\n\n", el("a", { href: f.url, target: "_blank", rel: "noopener" }, `Open the ${f.name} folder`), ", add the file, then send me its name.");
+    return el("div", { class: "msg a" }, m.t, "\n\n", el("a", { href: f.url, target: "_blank", rel: "noopener", onclick: (e) => openFolder(e, f.url) }, `Open the ${f.name} folder`), TOUCH ? ", add the file, then send me its name." : " in a small window, drag the file in, then send me its name.");
   }
   return el("div", { class: "msg " + m.r }, m.t);
 }
