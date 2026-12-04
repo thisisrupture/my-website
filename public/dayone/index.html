@@ -17,7 +17,19 @@
   body { font-family: var(--sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   .app { height: 100dvh; display: flex; flex-direction: column; }
   header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--faint); }
-  header .title { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header { position: relative; background: var(--white); }
+  .brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; }
+  .brand b { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand span { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .now { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 600; background: var(--paper); border-radius: 999px; padding: 6px 14px 6px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now[hidden] { display: none; }
+  .now i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mint); }
+  .now .k { font-weight: 400; color: var(--muted); margin-right: -4px; }
+  .now .n { font-weight: 400; color: var(--muted); padding-left: 10px; margin-left: 2px; border-left: 1px solid var(--faint); }
+  .saved { font-size: 13px; color: var(--muted); margin-right: 6px; white-space: nowrap; align-self: center; }
+  .prog { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; }
+  .prog i { display: block; height: 3px; width: 0; background: var(--mint); transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+  @media (max-width: 760px) { .now, .brand span { display: none; } }
   header .acts { display: flex; gap: 6px; flex: none; }
   .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
   .col { max-width: 720px; margin: 0 auto; padding: 0 20px; }
@@ -270,7 +282,6 @@ function refreshComposer() {
   // One-tap replies above the box
   const chips = [], opts = [];
   let other = "";
-  if (live && kind === "text" && !dontKnow) chips.push(el("button", { class: "chip", onclick: startDontKnow }, "I don't know, ask someone else"));
   if (live && dontKnow) { opts.push(["I'm not sure who", () => submit({ dont_know: true, who: "" }, "I'm not sure who")], ["Actually, I can answer", cancelDontKnow]); other = "Type their name"; }
   let fileStep = null;
   if (live && kind === "file") {   // one clear step: open the folder, drop the file in, give its name
@@ -314,6 +325,13 @@ function refreshComposer() {
         el("span", { class: "ic", html: FICON[f.kind] || FICON.other, "aria-hidden": "true" }), el("span", { class: "tx" }, f.name, el("small", {}, f.what)), el("span", { class: "up", html: FICON.up, "aria-hidden": "true" }));
         b.disabled = !canAdd; return b; })) : null].flat(Infinity).filter(Boolean));
   ui.hint.classList.toggle("time", !!q && !dontKnow && kind === "text");
+  // The top bar: what we are on, whether it is saved, and how far through their work they are
+  const cur = list.find((w) => w.state === "now"), covered = list.filter((w) => w.state === "done").length;
+  const where = !q ? "" : cur ? cur.name : kind === "summary" ? "Checking what I took from you" : list.length && covered === list.length ? "All covered" : list.length ? "Between pieces of work" : "Getting started";
+  ui.now.hidden = !where;
+  ui.now.replaceChildren(...(where ? [el("i", { "aria-hidden": "true" }), cur ? el("span", { class: "k" }, "Now talking about ") : null, where, list.length ? el("span", { class: "n" }, `${covered} of ${list.length} covered`) : null].filter(Boolean) : []));
+  ui.saved.textContent = busy ? "Saving\u2026" : thread.some((m) => m.r === "u") ? "\u2713 Saved" : "";
+  ui.prog.firstChild.style.width = (list.length ? Math.round((covered + (cur ? 0.5 : 0)) / list.length * 100) : 0) + "%";
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);
 }
 
@@ -466,10 +484,15 @@ function chat() {
   ui.hint = el("p", { class: "hint" });
   ui.pause = el("button", { class: "ghost", onclick: () => push({ r: "n", t: "Everything so far is saved, and what you have given already is a real help. Open the same link whenever you are ready and you will be back at this question." + (state.ahead && state.ahead.works ? ` There is ${mins(state.ahead)} left in total.` : "") }) }, "Pause");
   ui.side = el("aside", { class: "side", "aria-label": "Your work and files" });
+  ui.now = el("div", { class: "now", hidden: true });
+  ui.saved = el("span", { class: "saved", role: "status" });
+  ui.prog = el("div", { class: "prog", "aria-hidden": "true" }, el("i"));
   ui.addfile = el("button", { class: "ghost addfile", onclick: () => ui.side.classList.toggle("open") }, "Work and files");
   ui.finish = el("button", { class: "ghost", onclick: () => submit({ stop: true, text: ui.box.value.trim() }, ui.box.value.trim() || "That is all I have time for") }, "Finish");
   app.replaceChildren(
-    el("header", {}, el("div", { class: "title" }, "Day One · how we do the work"), el("div", { class: "acts" }, ui.addfile, ui.pause, ui.finish)),
+    el("header", {},
+      el("div", { class: "brand" }, el("b", {}, "Day One"), el("span", {}, "How we do the work")),
+      ui.now, el("div", { class: "acts" }, ui.saved, ui.addfile, ui.pause, ui.finish), ui.prog),
     el("div", { class: "main" }, el("div", { class: "chatcol" }, ui.scroll,
       el("footer", {}, el("div", { class: "col" }, ui.chips, el("div", { class: "composer" }, ui.fic, ui.box, ui.mic, ui.send), ui.hint))), ui.side));
   toBottom();
