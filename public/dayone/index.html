@@ -40,8 +40,19 @@
   button { font: inherit; color: inherit; cursor: pointer; }
   .chip, .ghost { background: transparent; border: 1px solid var(--faint); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
   .chip { background: var(--white); }
+  .chips.list { display: block; }
   .chip:hover, .ghost:hover { border-color: var(--ink); }
   .chip.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
+  /* Lettered answers: one list */
+  .opts { background: var(--white); border: 1px solid var(--faint); border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+  .opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 14px; border: 0; background: transparent; font-size: 15px; }
+  .opt + .opt { border-top: 1px solid var(--faint); }
+  .opt:hover { background: var(--paper); }
+  .opt.else { color: var(--muted); }
+  .key { flex: none; width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--faint); background: var(--white); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .pick.on .key { background: var(--mint); border-color: var(--mint); color: var(--ink); }
+  .pick input { position: absolute; opacity: 0; pointer-events: none; }
+  .pick label:focus-within .key { outline: 3px solid var(--mint); outline-offset: 2px; }
   .composer { display: flex; align-items: flex-end; gap: 6px; background: var(--white); border: 1px solid var(--faint); border-radius: 26px; padding: 8px 8px 8px 18px; }
   .composer:focus-within { border-color: var(--ink); }
   .composer textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; font: inherit; color: inherit; padding: 8px 0; max-height: 220px; min-height: 40px; line-height: 1.5; }
@@ -58,7 +69,6 @@
   .picks { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; white-space: normal; }
   .pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--faint); }
   .pick label { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 180px; }
-  .pick input { width: 18px; height: 18px; accent-color: var(--ink); flex: none; }
   .seg { display: inline-flex; border: 1px solid var(--faint); border-radius: 999px; overflow: hidden; }
   .seg button { border: 0; background: transparent; padding: 4px 11px; font-size: 13px; }
   .seg button[aria-pressed=true] { background: var(--ink); color: var(--white); }
@@ -76,7 +86,7 @@
     .chips { margin-bottom: 8px; min-height: 0; } .chip, .ghost { padding: 7px 13px; }
     .composer { padding: 6px 6px 6px 16px; border-radius: 24px; }
     .hint { font-size: 12px; margin-top: 6px; }
-    .pick { padding: 9px 0; } .pick label { min-width: 0; flex-basis: 100%; } .seg { margin-left: 28px; } .seg button { padding: 6px 12px; }
+    .pick { padding: 9px 0; } .pick label { min-width: 0; flex-basis: 100%; } .seg { margin-left: 36px; } .seg button { padding: 6px 12px; }
     .welcome { padding: 7vh 18px 32px; }
   }
   @media (prefers-reduced-motion: reduce) { .msg, .note { animation: none; } .dots i { animation: none; opacity: 0.6; } }
@@ -129,15 +139,17 @@ const store = {
 function saveThread() { store.set("thread", JSON.stringify(thread.filter((m) => !m.err && !m.local).slice(-120))); }
 function loadThread() { try { return JSON.parse(store.get("thread") || "[]"); } catch (e) { return []; } }
 
+const LETTER = (n) => n < 26 ? String.fromCharCode(65 + n) : String(n + 1);
 function pickList(m) {
-  const node = el("div", { class: "msg a" }, m.t, el("div", { class: "picks" }, m.opts.map((o) => {
+  const node = el("div", { class: "msg a" }, m.t, el("div", { class: "picks" }, m.opts.map((o, n) => {
     const box = el("input", { type: "checkbox" });
     const run = el("button", { type: "button", "aria-pressed": "true" }, "I run it"), part = el("button", { type: "button", "aria-pressed": "false" }, "I've worked on it");
     const seg = el("div", { class: "seg", hidden: true }, run, part);
     const set = (runs) => { picks.set(o.id, runs); run.setAttribute("aria-pressed", String(runs)); part.setAttribute("aria-pressed", String(!runs)); };
-    box.addEventListener("change", () => { seg.hidden = !box.checked; if (box.checked) set(true); else picks.delete(o.id); refreshComposer(); });
+    box.addEventListener("change", () => { seg.hidden = !box.checked; row.classList.toggle("on", box.checked); if (box.checked) set(true); else picks.delete(o.id); refreshComposer(); });
     run.addEventListener("click", () => set(true)); part.addEventListener("click", () => set(false));
-    return el("div", { class: "pick" }, el("label", {}, box, o.name), seg);
+    const row = el("div", { class: "pick" }, el("label", {}, box, el("span", { class: "key", "aria-hidden": "true" }, LETTER(n)), o.name), seg);
+    return row;
   })));
   ui.pickNode = node; ui.pickItem = m;
   return node;
@@ -200,15 +212,21 @@ function refreshComposer() {
   ui.send.disabled = !live || (!optional && !ui.box.value.trim());
   ui.box.placeholder = !q ? "" : dontKnow ? "Their name" : kind === "file" ? "File name, so we can find it" : kind === "summary" ? "Anything I got wrong or missed?" : kind === "pick" ? "Also, I do… (optional)" : "Reply, as long as you like";
   // One-tap replies above the box
-  const chips = [];
+  const chips = [], opts = [];
+  let other = "";
   if (live && kind === "text" && !dontKnow) chips.push(el("button", { class: "chip", onclick: startDontKnow }, "I don't know, ask someone else"));
-  if (live && dontKnow) chips.push(el("button", { class: "chip", onclick: () => submit({ dont_know: true, who: "" }, "I'm not sure who") }, "I'm not sure who"),
-    el("button", { class: "chip", onclick: cancelDontKnow }, "Actually, I can answer"));
-  if (live && kind === "file") chips.push(el("button", { class: "chip", onclick: () => submit({}, "Not now") }, "Not now"));
+  if (live && dontKnow) { opts.push(["I'm not sure who", () => submit({ dont_know: true, who: "" }, "I'm not sure who")], ["Actually, I can answer", cancelDontKnow]); other = "Type their name"; }
+  if (live && kind === "file") { opts.push(["Not now", () => submit({}, "Not now")]); other = "Type the file name"; }
+  if (live && kind === "summary") { opts.push(["That's right", () => submit({ ok: true }, "That's right")]); other = "Tell me what I got wrong or missed"; }
   if (live && kind === "pick" && !picks.size && !ui.box.value.trim()) chips.push(el("button", { class: "chip", onclick: () => submit({ picks: [] }, "None of these") }, "None of these"));
-  if (live && kind === "summary") chips.push(el("button", { class: "chip", onclick: () => submit({ ok: true }, "That's right") }, "That's right"));
   if (!busy && state && state.stage === "new") chips.push(el("button", { class: "chip", onclick: () => begin() }, "Start"));
   if (!busy && state && state.stage === "finished") chips.push(el("button", { class: "chip", onclick: () => begin("Picking up where we left off") }, "Carry on"));
+  if (opts.length) {
+    const rows = opts.map(([t, fn], n) => el("button", { class: "opt", type: "button", onclick: fn }, el("span", { class: "key", "aria-hidden": "true" }, LETTER(n)), t));
+    rows.push(el("button", { class: "opt else", type: "button", onclick: () => ui.box.focus() }, el("span", { class: "key", "aria-hidden": "true" }, LETTER(opts.length)), other));
+    chips.push(el("div", { class: "opts" }, rows));
+  }
+  ui.chips.classList.toggle("list", opts.length > 0);
   ui.chips.replaceChildren(...chips);
   ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? (state.left > 0 ? `Up to ${state.left} more question${state.left === 1 ? "" : "s"}.${TOUCH ? "" : " Enter sends, Shift and Enter for a new line."}` : "Nearly done.") : "";
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);

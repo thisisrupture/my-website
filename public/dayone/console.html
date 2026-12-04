@@ -161,7 +161,7 @@ function cellState(answers, opens) {
 }
 // ---- the coverage grid ----
 let SEL = null;   // { w: workflow id, r: route id, cell: name or null }
-const SHORT = { triggers: "Triggers", decision: "Decision", process: "Process", decision_ready_output: "Output", decision_ready_criteria: "Criteria", what_goes_wrong: "Goes wrong" };
+const SHORT = { triggers: "Triggers", decision: "Decision", process: "Process", frameworks: "Frameworks", decision_ready_output: "Output", decision_ready_criteria: "Criteria", what_goes_wrong: "Goes wrong" };
 function cellData(w, r, name) {
   const work = D.cells[name].level === "work";
   const answers = D.answers.filter((a) => a.workflow_id === w.id && a.cell === name && (work ? a.route_id === null : a.route_id === r.id));
