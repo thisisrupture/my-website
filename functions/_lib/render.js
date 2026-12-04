@@ -42,7 +42,10 @@ function shell(main) {
       font-family: var(--font-serif); font-weight: 700; font-size: 1.5rem;
       line-height: 1.2; margin: 36px 0 4px;
     }
-    h3 { font-family: var(--font-sans); font-weight: 700; font-size: 1.05rem; margin: 22px 0 0; }
+    h3 {
+      font-family: var(--font-sans); font-weight: 700; font-size: 1.05rem;
+      margin: 22px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
     p { margin: 0 0 0.6em; }
     ul { list-style: none; margin: 0; padding: 0; }
     .item .name { overflow-wrap: anywhere; }
@@ -65,9 +68,20 @@ function shell(main) {
     button:active { transform: translateY(1px); }
     @media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
     :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-    .count, .updated, .meta, .when, .notes, .figure small, .metric small {
+    .count, .meta, .when, .notes, .figure small, .metric small {
       font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.04em; color: var(--fg-muted);
     }
+    .progress {
+      margin-top: 36px; border: 2px solid var(--ink); background: var(--paper-2);
+      padding: 8px 16px 12px;
+    }
+    .progress h2 { margin-top: 12px; }
+    .updated-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 8px; }
+    .updated {
+      font-family: var(--font-serif); font-size: clamp(1.25rem, 4vw, 1.6rem);
+      font-weight: 700; line-height: 1.2; color: var(--ink); margin: 0;
+    }
+    button.reload { background: var(--paper); flex: 0 0 auto; }
     .count { margin-bottom: 8px; }
     .item {
       display: flex; gap: 16px; align-items: flex-start; justify-content: space-between;
@@ -75,7 +89,15 @@ function shell(main) {
     }
     .item .body { flex: 1; min-width: 0; }
     .item .name { margin: 0 0 4px; font-size: 1.05rem; line-height: 1.4; }
-    .is-done .name { color: var(--fg-muted); }
+    .item .name a { color: inherit; text-underline-offset: 3px; }
+    .is-done .name, .is-done .name a { color: var(--fg-muted); }
+    .badge {
+      font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600;
+      letter-spacing: 0.08em; text-transform: uppercase; line-height: 1;
+      border: 1.5px solid var(--ink); border-radius: 999px; background: var(--mint);
+      padding: 5px 8px;
+    }
+    .badge b { font-weight: 700; }
     .notes { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; }
     .box {
       width: 16px; height: 16px; border: 1.5px solid var(--ink); display: inline-block;
@@ -146,6 +168,32 @@ export function renderError(message) {
   return shell(banner(message));
 }
 
+const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "grokbot:"]);
+
+export function safeHref(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value || value.length > 2000 || /[\u0000-\u001F\u007F\s]/.test(value)) return "";
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return "";
+  }
+  const protocol = url.protocol.toLowerCase();
+  if (!ALLOWED_PROTOCOLS.has(protocol)) return "";
+  const href = url.href;
+  if (protocol === "grokbot:" && !href.toLowerCase().startsWith("grokbot://")) return "";
+  if ((protocol === "http:" || protocol === "https:") && !url.hostname) return "";
+  return href;
+}
+
+function itemTitle(item) {
+  const text = escapeHtml(item.item);
+  const href = safeHref(item.link);
+  if (!href) return text;
+  return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+}
+
 function itemRow(item, meta) {
   const classes = item.done ? "item is-done" : "item";
   const when = item.done
@@ -162,7 +210,7 @@ function itemRow(item, meta) {
     : "";
   return `<li class="${classes}" data-id="${escapeHtml(item.id)}">
     <div class="body">
-      <p class="name">${escapeHtml(item.item)}</p>
+      <p class="name">${itemTitle(item)}</p>
       ${meta ? `<p class="meta">${escapeHtml(meta)}</p>` : ""}
       ${when}
       ${notes}
@@ -194,12 +242,19 @@ export function renderPage({ error, view }) {
     `);
   }
   const today = view.today.map((item) => itemRow(item, item.agent)).join("");
-  const groups = view.groups.map((group) => `
-    <h3>${escapeHtml(group.agent)}</h3>
+  const groups = view.groups.map((group) => {
+    const waiting = Number.isFinite(group.waiting)
+      ? group.waiting
+      : group.items.filter((item) => !item.done && String(item.list || "").toLowerCase() === "waiting").length;
+    const badge = waiting > 0
+      ? `<span class="badge">Waiting on you <b>${waiting}</b></span>`
+      : "";
+    return `
+    <h3>${escapeHtml(group.agent)}${badge}</h3>
     <ul>
       ${group.items.map((item) => itemRow(item, item.list)).join("")}
-    </ul>
-  `).join("");
+    </ul>`;
+  }).join("");
   const figures = view.headlines.map((metric) => `
     <article class="figure">
       <b>${escapeHtml(metric.value || "No figure")}</b>
@@ -236,9 +291,14 @@ export function renderPage({ error, view }) {
       <h2 id="rest-heading">The rest</h2>
       ${view.groups.length ? groups : `<p class="lede">Nothing else is waiting.</p>`}
     </section>
-    <section id="progress" aria-labelledby="progress-heading">
+    <section id="progress" class="progress" aria-labelledby="progress-heading">
       <h2 id="progress-heading">SEO and AI progress</h2>
-      <p class="updated">${updated}</p>
+      <div class="updated-row">
+        <p class="updated">${updated}</p>
+        <form method="get">
+          <button class="reload" type="submit">Reload</button>
+        </form>
+      </div>
       ${metricsBody}
     </section>
     <form method="post" class="logout">

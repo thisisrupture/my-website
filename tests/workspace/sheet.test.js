@@ -52,6 +52,8 @@ test("today, the other agents, and the metrics are read from the headers", () =>
   assert.equal(view.groups.length, 1);
   assert.equal(view.groups[0].agent, "Kit");
   assert.equal(view.groups[0].items[0].list, "Waiting");
+  assert.equal(view.groups[0].waiting, 1);
+  assert.equal(view.groups[0].items[0].link, "");
   assert.deepEqual(view.headlines.map((metric) => metric.metric), [
     "Search clicks",
     "Search impressions",

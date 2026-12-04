@@ -84,6 +84,7 @@ function parseTodo(values) {
   const listCol = findHeader(headers, ["list", "bucket"]);
   const doneCol = headers.findIndex((header) => header === "done on" || header.startsWith("done on ") || header === "done");
   const notesCol = findHeader(headers, ["notes", "note"]);
+  const linkCol = findHeader(headers, ["link", "url", "href"]);
   if (idCol < 0 || itemCol < 0 || statusCol < 0) throw new SheetError("shape");
 
   const items = [];
@@ -101,6 +102,7 @@ function parseTodo(values) {
       agent: agentCol >= 0 ? cell(row, agentCol) : "",
       list: listCol >= 0 ? cell(row, listCol) : "",
       notes: notesCol >= 0 ? cell(row, notesCol) : "",
+      link: linkCol >= 0 ? cell(row, linkCol) : "",
       done: status.toLowerCase() === "done",
       doneLabel: doneStamp ? doneStamp.label.replace(/ UK$/, "") : "",
       sheetRow: index + 1,
@@ -182,7 +184,11 @@ export function buildView(todoValues, metricValues) {
   const metrics = parseMetrics(metricValues);
   return {
     today,
-    groups: [...groups.entries()].map(([agent, items]) => ({ agent, items: splitItems(items) })),
+    groups: [...groups.entries()].map(([agent, items]) => {
+      const sorted = splitItems(items);
+      const waiting = sorted.filter((item) => !item.done && item.list.toLowerCase() === "waiting").length;
+      return { agent, items: sorted, waiting };
+    }),
     ...metrics,
   };
 }
