@@ -318,7 +318,7 @@ const hello = () => { const h = new Date().getHours(); return h < 12 ? "Good mor
 // How far along, in words. The count is a ceiling, and most conversations end before it, so no numbers.
 const mins = (a) => a && a.works ? `about ${a.minutes} minutes` : "";
 const progress = (left, a) => {
-  if (left <= 2) return a && a.works > 1 ? "Last one or two for now. A good place to pause after this." : "Last one or two.";
+  if (left != null && left <= 2) return a && a.works > 1 ? "Last one or two for now. A good place to pause after this." : "Last one or two.";
   if (a && a.works) return `Roughly ${a.minutes} minutes left across ${a.works === 1 ? "one piece of work" : a.works + " pieces of work"}. Pause any time and come back.`;
   return "Take your time. You can pause whenever you like.";
 };
