@@ -66,6 +66,20 @@
   .filealt { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
   .fic { flex: none; align-self: center; display: flex; color: var(--muted); margin-right: 4px; } .fic[hidden] { display: none; } .fic svg { width: 20px; height: 20px; }
   @media (max-width: 520px) { .filestep { flex-wrap: wrap; } .openf { width: 100%; justify-content: center; } }
+  /* The opening: build your list */
+  .builder { background: var(--white); border: 1px solid var(--faint); border-radius: 16px; padding: 6px 14px 12px; margin-bottom: 10px; }
+  .builder .none { margin: 12px 0 4px; font-size: 14px; color: var(--muted); }
+  .mrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--faint); }
+  .mrow .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .mrow .rm { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent; font-size: 18px; line-height: 1; color: var(--muted); }
+  .mrow .rm:hover { background: var(--paper); color: var(--ink); }
+  .builder .more { padding-top: 12px; } .builder .more small { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .sugg { background: var(--white); border: 1px dashed rgba(48, 48, 48, 0.35); border-radius: 999px; padding: 5px 12px; font-size: 14px; margin: 0 6px 6px 0; }
+  .sugg:hover { border-style: solid; border-color: var(--ink); }
+  .builder .end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .done { background: var(--mint); border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 600; font-size: 15px; }
+  .done:hover:not(:disabled) { background: var(--mint-press); } .done:disabled { opacity: 0.45; cursor: default; }
+  @media (max-width: 520px) { .mrow { flex-wrap: wrap; } .mrow .nm { flex-basis: calc(100% - 80px); } .mrow .seg { margin-left: 34px; } }
   /* Lettered answers: one list */
   .opts { background: var(--white); border: 1px solid var(--faint); border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
   .opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 14px; border: 0; background: transparent; font-size: 15px; }
@@ -170,6 +184,8 @@ let state = null;       // what the server says comes next
 let thread = [];        // what is on screen: { r: "a" | "u" | "n", t: text, k?: kind, id?: turn id, err?: true }
 let busy = false, recog = null, dontKnow = false, timers = [];
 let picks = new Map();  // ticked pieces of work: id -> true if they run it, false if they have worked on it
+let mine = [];          // the list they are building at the start: { name, runs, id? }
+let moreShown = false;  // whether colleagues' suggestions are showing
 let ui = {};            // the live elements
 const TOUCH = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
 
@@ -279,11 +295,35 @@ function refreshComposer() {
   ui.box.disabled = !live; ui.mic && (ui.mic.disabled = !live);
   const optional = kind === "summary" || kind === "pick";
   ui.send.disabled = !live || (!optional && !ui.box.value.trim());
-  ui.box.placeholder = !q ? "" : dontKnow ? "Their name" : kind === "file" ? (TOUCH ? "The file's name" : "The file's name, for example Message test debrief.pptx") : kind === "summary" ? "Anything I got wrong or missed?" : kind === "pick" ? "Also, I do… (optional)" : "Reply, as long as you like";
+  ui.send.setAttribute("aria-label", kind === "list" ? "Add to your list" : "Send"); ui.send.title = kind === "list" ? "Add to your list" : "Send";
+  ui.box.placeholder = !q ? "" : kind === "list" ? (mine.length ? "Add another" : "Add a piece of work, for example message testing") : kind === "choose" ? "Or type which one" : dontKnow ? "Their name" : kind === "file" ? (TOUCH ? "The file's name" : "The file's name, for example Message test debrief.pptx") : kind === "summary" ? "Anything I got wrong or missed?" : kind === "pick" ? "Also, I do… (optional)" : "Reply, as long as you like";
   // One-tap replies above the box
   const chips = [], opts = [];
   let other = "";
   if (live && dontKnow) { opts.push(["I'm not sure who", () => submit({ dont_know: true, who: "" }, "I'm not sure who")], ["Actually, I can answer", cancelDontKnow]); other = "Type their name"; }
+  let builder = null;
+  if (live && kind === "list") {   // the opening: build your own list first; colleagues' suggestions come after
+    const left = (q.options || []).filter((o) => !mine.some((m) => m.id === o.id || m.name.toLowerCase() === o.name.toLowerCase()));
+    builder = el("div", { class: "builder" },
+      mine.length ? el("div", { class: "rows" }, mine.map((m, i) => {
+        const run = el("button", { type: "button", "aria-pressed": String(m.runs), onclick: () => { m.runs = true; saveMine(); refreshComposer(); } }, "I run it");
+        const part = el("button", { type: "button", "aria-pressed": String(!m.runs), onclick: () => { m.runs = false; saveMine(); refreshComposer(); } }, "I've worked on it");
+        return el("div", { class: "mrow" }, el("span", { class: "key", "aria-hidden": "true" }, String(i + 1)), el("span", { class: "nm" }, m.name), el("div", { class: "seg" }, run, part),
+          el("button", { class: "rm", type: "button", "aria-label": "Remove " + m.name, title: "Remove", onclick: () => { mine.splice(i, 1); saveMine(); refreshComposer(); } }, "\u00d7"));
+      })) : el("p", { class: "none" }, "Your list is empty. Type the first one below and press Enter."),
+      left.length && (moreShown || mine.length) ? el("div", { class: "more" }, el("small", {}, "Others at Day One also said \u00b7 tap any that you do too"),
+        left.map((o) => el("button", { class: "sugg", type: "button", onclick: () => addMine(o.name, o.id) }, "+ " + o.name))) : null,
+      el("div", { class: "end" },
+        el("button", { class: "done", type: "button", onclick: sendList, disabled: !mine.length }, mine.length ? `That's my list (${mine.length})` : "That's my list"),
+        left.length && !moreShown && !mine.length ? el("button", { class: "chip", type: "button", onclick: () => { moreShown = true; refreshComposer(); } }, "Show what others have said") : null,
+        !mine.length ? el("button", { class: "chip", type: "button", onclick: sendList }, "I don't run client work") : null));
+    chips.push(builder);
+  }
+  if (live && kind === "choose") {
+    (q.options || []).forEach((o) => opts.push([o.name, () => submit({ choice: o.id, text: o.name }, o.name)]));
+    opts.push(["You choose", () => submit({ any: true, text: "You choose" }, "You choose")]);
+    other = "Or type which one";
+  }
   let fileStep = null;
   if (live && kind === "file") {   // one clear step: open the folder, drop the file in, give its name
     const f = q.folder && q.folder.url ? q.folder : { name: "shared", url: state.folder };
@@ -306,10 +346,10 @@ function refreshComposer() {
     rows.push(el("button", { class: "opt else", type: "button", onclick: () => ui.box.focus() }, el("span", { class: "key", "aria-hidden": "true" }, LETTER(opts.length)), other));
     chips.push(el("div", { class: "opts" }, rows));
   }
-  ui.chips.classList.toggle("list", opts.length > 0 || !!fileStep);
+  ui.chips.classList.toggle("list", opts.length > 0 || !!fileStep || !!builder);
   ui.fic.hidden = !(live && kind === "file");
   ui.chips.replaceChildren(...chips);
-  ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? progress(state.left, state.ahead) : "";
+  ui.hint.textContent = !q || dontKnow ? "" : kind === "list" ? "Enter adds it to your list. Nothing is sent until you press \u201cThat\u2019s my list\u201d." : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? progress(state.left, state.ahead) : "";
   const folders = (state && state.folders) || [];
   const canAdd = live && !dontKnow && kind !== "file" && kind !== "summary";
   ui.addfile.hidden = !q;
@@ -328,7 +368,7 @@ function refreshComposer() {
   ui.hint.classList.toggle("time", !!q && !dontKnow && kind === "text");
   // The top bar: what we are on, whether it is saved, and how far through their work they are
   const cur = list.find((w) => w.state === "now"), covered = list.filter((w) => w.state === "done").length;
-  const where = !q ? "" : cur ? cur.name : kind === "file" ? "Adding a file" : kind === "summary" ? "Checking what I took from you" : kind === "pick" ? "Building your list"
+  const where = !q ? "" : cur ? cur.name : kind === "file" ? "Adding a file" : kind === "summary" ? "Checking what I took from you" : kind === "pick" || kind === "list" ? "Building your list" : kind === "choose" ? "Choosing where to start"
     : list.length && covered === list.length ? "All covered" : list.length ? "" : "Getting started";
   ui.now.hidden = !q || (!where && !list.length);
   ui.now.replaceChildren(...[el("i", { "aria-hidden": "true" }), cur ? el("span", { class: "k" }, "Now talking about ") : null, where || null, list.length ? el("span", { class: where ? "n" : "n solo" }, `${covered} of ${list.length} covered`) : null].filter(Boolean));
@@ -427,9 +467,23 @@ async function submit(extra, shown) {
     refreshComposer(); ui.box.focus();
   }
 }
+function addMine(name, id) {
+  name = String(name || "").trim().replace(/\s+/g, " ").slice(0, 120);
+  if (!name || mine.some((m) => m.name.toLowerCase() === name.toLowerCase())) return;
+  mine.push({ name, runs: true, id: id || null }); saveMine(); refreshComposer();
+}
+try { mine = JSON.parse(store.get("list") || "[]") || []; } catch (e) { mine = []; }
+function saveMine() { store.set("list", JSON.stringify(mine)); }
+function sendList() {
+  const said = mine.length ? mine.map((m) => `${m.name} (${m.runs ? "I run it" : "I've worked on it"})`).join("\n") : "I don't run client work";
+  const items = mine.slice(); mine = []; moreShown = false; store.set("list", "");
+  submit({ items }, said);
+}
 function sendFromBox() {
   const q = state && state.question, text = ui.box.value.trim();
   if (!q || busy) return;
+  if (q.kind === "list") { text.split(/\n|;/).forEach((t) => addMine(t)); ui.box.value = ""; ui.box.style.height = "auto"; refreshComposer(); ui.box.focus(); return; }
+  if (q.kind === "choose") return text ? submit({ text }, text) : null;
   if (dontKnow) return text ? submit({ dont_know: true, who: text }, text) : null;
   if (q.kind === "file") return text ? submit({ file_name: text }, "Added: " + text) : null;
   if (q.kind === "summary") return text ? submit({ text }, text) : submit({ ok: true }, "That's right");
@@ -478,7 +532,8 @@ function chat() {
   ui.scroll = el("div", { class: "scroll" }, ui.thread);
   ui.box = el("textarea", { rows: 1, "aria-label": "Your reply" });
   ui.box.addEventListener("input", onType);
-  ui.box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !TOUCH) { e.preventDefault(); sendFromBox(); } });
+  ui.box.addEventListener("keydown", (e) => { const listing = state && state.question && state.question.kind === "list";
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (!TOUCH || listing)) { e.preventDefault(); sendFromBox(); } });
   ui.mic = SR ? el("button", { class: "icon mic", type: "button", "aria-label": "Talk instead of typing", "aria-pressed": "false", title: "Talk instead of typing", html: ICON.mic, onclick: toggleMic }) : null;
   ui.send = el("button", { class: "icon send", type: "button", "aria-label": "Send", title: "Send", html: ICON.send, onclick: sendFromBox });
   ui.chips = el("div", { class: "chips" });
