@@ -76,6 +76,7 @@
   .welcome { max-width: 560px; margin: 0 auto; padding: 12vh 20px 40px; }
   .welcome h1 { font-size: clamp(26px, 4.5vw, 34px); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 20px; text-wrap: balance; }
   .welcome p { margin: 0 0 12px; }
+  .welcome .thanks { margin-top: 18px; color: var(--muted); }
   .welcome .small { font-size: 14px; color: var(--muted); margin-top: 20px; }
   .start { margin-top: 22px; background: var(--mint); border: 0; border-radius: 999px; padding: 12px 26px; font-weight: 600; }
   .start:hover { background: var(--mint-press); }
@@ -228,7 +229,7 @@ function refreshComposer() {
   }
   ui.chips.classList.toggle("list", opts.length > 0);
   ui.chips.replaceChildren(...chips);
-  ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? (state.left > 0 ? `Up to ${state.left} more question${state.left === 1 ? "" : "s"}.${TOUCH ? "" : " Enter sends, Shift and Enter for a new line."}` : "Nearly done.") : "";
+  ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? progress(state.left) : "";
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);
 }
 
@@ -272,7 +273,7 @@ async function submit(extra, shown) {
   thread = thread.filter((m) => !m.err); ui.thread.querySelectorAll(".err").forEach((n) => n.remove());
   if (ui.pickNode && q.kind === "pick") { const plain = el("div", { class: "msg a" }, q.text); ui.pickNode.replaceWith(plain); ui.pickNode = plain; }
   push({ r: "u", t: shown });
-  ui.box.value = ""; ui.box.style.height = "auto"; refreshComposer(); showTyping();
+  ui.box.value = ""; ui.box.style.height = "auto"; refreshComposer(); showTyping("Reading your answer…");
   try {
     state = await call({ action: "answer", turn_id: q.id, ...extra });
     thread.forEach((m) => { delete m.local; }); saveThread();   // the exchange is now part of the record
@@ -310,14 +311,19 @@ async function begin(label) {
 }
 
 // ---- the two screens ----
+const hello = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
+// How far along, in words. The count is a ceiling, and most conversations end before it, so no numbers.
+const progress = (left) => left > 12 ? "Take your time. You can pause whenever you like." : left > 6 ? "About halfway." : left > 2 ? "Nearly there. A few more at most." : "Last one or two.";
 function welcome() {
   ui = {};
   app.replaceChildren(el("div", { class: "scroll" }, el("div", { class: "welcome" },
-    el("h1", {}, `Hello ${state.name}. I'd like to ask how you actually do your work.`),
+    el("h1", {}, `${hello()}, ${state.name}.`),
+    el("p", {}, "I'd like to ask how you actually do your work."),
     el("p", {}, "It is a conversation of about 20 questions at most. Talk or type, and ramble as much as you like: the detail is the useful part."),
     el("p", {}, "If you don't know something, say so. There is a button for it, and it tells us who to ask instead."),
     el("p", {}, "You can stop at any point. This link brings you back to where you left off."),
     el("p", {}, "I may ask for a real example, such as a past report. Examples go in a Day One shared folder and stay on Day One's own server. We want the shape of your output, not what it found."),
+    el("p", { class: "thanks" }, "Thanks for making time for this. Kristian"),
     el("button", { class: "start", onclick: () => begin() }, "Start"),
     el("p", { class: "small" }, "The questions are chosen by an AI model (Claude, made by Anthropic), so what you type or say here is sent to it. It is not used to train any model and is deleted from Anthropic's systems within 30 days. Please don't name clients, brands or products; \"a cardiology launch\" is enough."))));
 }
