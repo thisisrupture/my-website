@@ -267,7 +267,27 @@ function render() {
         el("td", {}, twoStep("Put back", "Put " + h.name.split(" ")[0] + " back?", () => rpc("capture_restore_person", { p_removed: h.id }))))))) : el("p", { class: "muted" }, "Nobody."),
     el("p", { class: "small muted" }, "Removing someone takes them, their link and everything they said out of the table. A copy is held here for 30 days, then deleted for good. Putting someone back restores their answers and the same link."));
 
-  const recon = el("section", { id: "reconcile" }, el("h2", {}, "To reconcile"),
+  // Names people gave: "ask someone else", and colleagues said to run a piece of work.
+  const sug = new Map();
+  const suggest = (name, why, by) => {
+    name = String(name || "").trim().replace(/\.$/, ""); if (!name) return;
+    const k = name.toLowerCase(); if (!sug.has(k)) sug.set(k, { name, why: [], by: new Set() });
+    const g = sug.get(k); if (!g.why.includes(why)) g.why.push(why); g.by.add(by);
+  };
+  const wfName = (id) => (D.workflows.find((w) => w.id === id) || {}).name || "a piece of work";
+  for (const o of D.opens) suggest(o.who_would_know, `Would know: ${label(o.cell).toLowerCase()} for ${wfName(o.workflow_id)}`, o.holder);
+  for (const m of D.mentions) if (!m.runs_it) suggest(m.who_runs, `Runs ${m.their_name}`, m.said_by);
+  for (const t of D.turns) { const hit = t.mode !== "depth" && /^I don't know\. Ask (.+?)\.?$/.exec(t.answer || "");
+    if (hit) suggest(hit[1], `Would know: "${t.question.slice(0, 70)}${t.question.length > 70 ? "…" : ""}"`, personName((D.sittings.find((x) => x.id === t.sitting_id) || {}).person_id)); }
+  const suggested = [...sug.values()].sort((a, b) => b.by.size - a.by.size || a.name.localeCompare(b.name));
+  const hasLink = (name) => D.people.some((p) => !p.is_admin && (p.name.toLowerCase() === name.toLowerCase() || p.name.toLowerCase().split(" ")[0] === name.toLowerCase()));
+  const suggestedBlock = [el("h3", {}, `Names people suggested (${suggested.length})`),
+    suggested.length ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Name, as they said it"), el("th", {}, "Suggested for"), el("th", {}, "Suggested by"), el("th", {}, ""))),
+      el("tbody", {}, suggested.map((g) => el("tr", {}, el("td", {}, g.name), el("td", {}, g.why.map((w) => el("div", {}, w))), el("td", {}, [...g.by].join(", ")),
+        el("td", {}, hasLink(g.name) ? el("span", { class: "muted" }, "Has a link") : el("button", { onclick: async (e) => { e.target.disabled = true; await call({ action: "add_person", name: g.name }); load(); } }, "Add and create link")))))) : el("p", { class: "muted" }, "None yet."),
+    el("p", { class: "small muted" }, "Nothing is sent to these people. This is your list to vet. Adding someone only creates their link under People, for you to send.")];
+
+  const recon = el("section", { id: "reconcile" }, el("h2", {}, "To reconcile"), suggestedBlock,
     el("h3", {}, `New ways of doing the work heard in interviews (${candidates.length})`),
     candidates.length ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Piece of work"), el("th", {}, "What they called it"), el("th", {}, "Who"), el("th", {}, "The remark"), el("th", {}, ""))),
       el("tbody", {}, candidates.map((r) => {
