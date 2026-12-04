@@ -68,7 +68,7 @@
   /* The panel beside the chat: their work and progress, and the folders */
   .main { flex: 1; display: flex; min-height: 0; position: relative; }
   .chatcol { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .side { flex: none; width: 300px; overflow-y: auto; border-left: 1px solid var(--faint); background: #f6f5f2; padding: 20px 18px 24px; }
+  .side { flex: none; width: 330px; overflow-y: auto; border-left: 1px solid var(--faint); background: #f6f5f2; padding: 20px 18px 24px; }
   .side h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; }
   .side h2 span { font-weight: 400; }
   .side h2.gap { margin-top: 26px; }
@@ -77,16 +77,28 @@
   .work i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--faint); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 700; }
   .work.done { color: var(--muted); } .work.done i { background: var(--mint); border-color: var(--mint); color: var(--ink); }
   .work.now { font-weight: 600; } .work.now i { border-color: var(--ink); }
-  .side button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px; font-size: 15px; line-height: 1.35; }
-  .side button:hover:not(:disabled) { background: var(--white); }
-  .side button:disabled { opacity: 0.5; cursor: default; }
-  .side small { display: block; font-size: 12px; color: var(--muted); }
+  .files { margin-top: 26px; border: 1.5px dashed rgba(48, 48, 48, 0.28); border-radius: 16px; padding: 14px 8px 8px; }
+  .files .top { display: flex; align-items: center; gap: 10px; padding: 0 8px 10px; }
+  .files .top svg { flex: none; width: 22px; height: 22px; }
+  .files .top b { display: block; font-size: 14px; font-weight: 600; }
+  .files .top span { display: block; font-size: 12px; color: var(--muted); }
+  .side button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 12px; font-size: 14px; line-height: 1.3; }
+  .side button .ic { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--white); border: 1px solid var(--faint); display: flex; align-items: center; justify-content: center; }
+  .side button .ic svg { width: 19px; height: 19px; }
+  .side button .tx { flex: 1; min-width: 0; }
+  .side button .up { flex: none; opacity: 0; display: flex; }
+  .side button .up svg { width: 18px; height: 18px; }
+  .side button:hover:not(:disabled), .side button:focus-visible { background: var(--white); }
+  .side button:hover:not(:disabled) .ic, .side button:focus-visible .ic { background: var(--mint); border-color: var(--mint); }
+  .side button:hover:not(:disabled) .up, .side button:focus-visible .up { opacity: 1; }
+  .side button:disabled { opacity: 0.45; cursor: default; }
+  .side small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .addfile { display: none; }
   @media (min-width: 960px) { .hint.time { visibility: hidden; } }
   @media (max-width: 959px) {
     .addfile { display: inline-block; }
     .side { display: none; position: absolute; top: 8px; right: 12px; z-index: 5; width: min(320px, calc(100vw - 24px)); max-height: calc(100% - 24px); border: 1px solid var(--faint); border-radius: 14px; background: var(--white); }
-    .side button:hover:not(:disabled) { background: var(--paper); }
+    .side button:hover:not(:disabled), .side button:focus-visible { background: var(--paper); } .side button .ic { background: var(--paper); }
     .side.open { display: block; }
   }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -273,8 +285,11 @@ function refreshComposer() {
     list.length ? list.map((w) => el("div", { class: "work " + w.state }, el("i", { "aria-hidden": "true" }, w.state === "done" ? "\u2713" : ""), w.name,
         w.state === "done" ? el("span", { class: "sr" }, " (covered)") : w.state === "now" ? el("span", { class: "sr" }, " (talking about this now)") : null))
       : el("p", { class: "empty" }, "Tell me what you run and it will appear here, so you can see how far through you are."),
-    folders.length ? el("h2", { class: "gap" }, "Add a file at any point") : null,
-    folders.map((f) => { const b = el("button", { type: "button", onclick: (e) => addFile(e, f) }, f.name, el("small", {}, f.what)); b.disabled = !canAdd; return b; })].flat(Infinity).filter(Boolean));
+    folders.length ? el("div", { class: "files" },
+      el("div", { class: "top" }, el("span", { html: FICON.up, "aria-hidden": "true" }), el("div", {}, el("b", {}, "Add a file at any point"), el("span", {}, "Pick where it belongs, then drop it in"))),
+      folders.map((f) => { const b = el("button", { type: "button", onclick: (e) => addFile(e, f) },
+        el("span", { class: "ic", html: FICON[f.kind] || FICON.other, "aria-hidden": "true" }), el("span", { class: "tx" }, f.name, el("small", {}, f.what)), el("span", { class: "up", html: FICON.up, "aria-hidden": "true" }));
+        b.disabled = !canAdd; return b; })) : null].flat(Infinity).filter(Boolean));
   ui.hint.classList.toggle("time", !!q && !dontKnow && kind === "text");
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);
 }
@@ -293,6 +308,23 @@ function cancelDontKnow() {
   while (thread.length && thread[thread.length - 1].local) { thread.pop(); ui.thread.lastElementChild && ui.thread.lastElementChild.remove(); }
   ui.box.value = ui.kept || ""; onType(); ui.box.focus();
 }
+
+// Icons for the folders. Fixed drawings, one per kind of file.
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const FICON = {
+  up: svg('<path d="M12 16V5"/><path d="M7.5 9.5 12 5l4.5 4.5"/><path d="M5 19h14"/>'),
+  outputs: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M8 12v-2M12 12V8M16 12V9"/>'),
+  frameworks: svg('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
+  research: svg('<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="3" rx="1"/><path d="M8.5 11h7M8.5 15h7"/>'),
+  proposals: svg('<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M8.5 13h7M8.5 17H13"/>'),
+  templates: svg('<path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11.5 6.5H20M11.5 12.5H20M11.5 18.5H20"/>'),
+  client: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>'),
+  briefing: svg('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
+  other: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+};
+// A file dropped on this page would make the browser leave the interview, so catch it and point to the folders.
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => { e.preventDefault(); if (ui.thread && state && state.question) { ui.side && ui.side.classList.add("open"); push({ r: "n", t: "To add a file, pick where it belongs under \"Add a file\" first, then drop it into the window that opens." }); } });
 
 // A folder picked from the side list: open it, then a short exchange about the file before going back to the question.
 async function addFile(e, f) {
