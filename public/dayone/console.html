@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Work capture console</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #efeeea; --ink: #303030; --mint: #51d4b2; --mint-ink: #1f5b4a; --coral: #FE1849; --coral-ink: #7a2326;
+    --muted: rgba(48, 48, 48, 0.62); --faint: rgba(48, 48, 48, 0.25);
+    --serif: "Fraunces", "Times New Roman", Georgia, serif;
+    --sans: "Epilogue", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 24px 96px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: 34px; margin: 0 0 4px; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 48px 0 12px; }
+  h3 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 0; }
+  nav a, button { font: inherit; cursor: pointer; border-radius: 999px; padding: 6px 14px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); text-decoration: none; }
+  button.primary { background: var(--mint); }
+  input[type=text] { font: inherit; padding: 7px 12px; border: 1.5px solid var(--ink); border-radius: 8px; background: #fff; min-width: 180px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1.5px solid var(--ink); }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--faint); }
+  th { font-weight: 600; font-size: 13px; background: var(--paper); }
+  td.cell { width: 190px; font-weight: 500; } td.state { width: 110px; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--ink); white-space: nowrap; }
+  .tag.followable { background: var(--mint); }
+  .tag.thin { background: #fff; }
+  .tag.empty, .tag.open { border-style: dashed; color: var(--muted); }
+  .tag.views, .tag.candidate { background: var(--coral); color: #fff; border-color: var(--coral); }
+  .tag.must { border-color: var(--faint); color: var(--muted); }
+  .said { margin: 0 0 8px; } .said:last-child { margin-bottom: 0; }
+  .who { font-weight: 600; }
+  details { margin: 8px 0; } summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+  details.work > summary { font-family: var(--serif); font-weight: 400; font-size: 20px; }
+  .box { background: #fff; border: 1.5px solid var(--ink); padding: 14px 16px; margin: 8px 0; }
+  .stats { display: flex; gap: 28px; flex-wrap: wrap; margin: 20px 0 0; }
+  .stats b { display: block; font-family: var(--serif); font-weight: 400; font-size: 28px; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .reason { color: var(--muted); font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="app"><p class="muted">Loading…</p></main>
+<script>
+const API = "https://upflzhglbfkslwysopll.supabase.co/functions/v1/capture";
+// The private link carries the key after the # so it is not sent to the web server. ?t= still works.
+const token = decodeURIComponent(location.hash.slice(1)) || new URLSearchParams(location.search).get("t") || "";
+const app = document.getElementById("app");
+let D = null;
+const openWork = new Set();
+
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v === true) n.setAttribute(k, "");
+    else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) n.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return n;
+}
+async function call(body) {
+  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, ...body }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+const when = (t) => t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const label = (c) => c.replace(/_/g, " ").replace(/^./, (m) => m.toUpperCase());
+const linkFor = (p) => location.origin + location.pathname.replace(/console(\.html)?$/, "") + "#" + p.token;
+
+// Work out the state of one cell from everything said in it.
+function cellState(answers, opens) {
+  const said = answers.filter((a) => a.kind === "said");
+  const people = new Set(said.filter((a) => !a.holder.startsWith("Draft")).map((a) => a.holder));
+  let state = "empty";
+  if (said.some((a) => a.confidence === "followable")) state = "followable";
+  else if (said.length) state = "thin";
+  else if (opens.length) state = "open";
+  return { state, views: people.size };
+}
+function cellRows(workflowId, routeId, level) {
+  return Object.entries(D.cells).filter(([, c]) => c.level === level).map(([name, c]) => {
+    const answers = D.answers.filter((a) => a.workflow_id === workflowId && a.cell === name && (level === "work" ? a.route_id === null : a.route_id === routeId));
+    const opens = D.opens.filter((o) => o.workflow_id === workflowId && o.cell === name && (level === "work" ? o.route_id === null : o.route_id === routeId));
+    const st = cellState(answers, opens);
+    return el("tr", {},
+      el("td", { class: "cell" }, label(name), c.must ? [" ", el("span", { class: "tag must" }, "required")] : null),
+      el("td", { class: "state" }, el("span", { class: "tag " + st.state }, st.state), st.views > 1 ? [" ", el("span", { class: "tag views" }, st.views + " views")] : null),
+      el("td", {},
+        answers.map((a) => el("p", { class: "said" }, el("span", { class: "who" }, a.holder), a.kind === "agrees" ? " agrees with what is there." : [" (" + a.confidence + "): ", a.value])),
+        opens.map((o) => el("p", { class: "said muted" }, el("span", { class: "who" }, o.holder), " did not know", o.who_would_know ? ". Ask " + o.who_would_know + "." : ".")),
+        !answers.length && !opens.length ? el("span", { class: "muted" }, "Nothing yet") : null));
+  });
+}
+const cellTable = (rows) => el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Cell"), el("th", {}, "State"), el("th", {}, "Who said what"))), el("tbody", {}, rows));
+
+function render() {
+  const must = Object.entries(D.cells).filter(([, c]) => c.must);
+  let total = 0, good = 0, twoViews = 0;
+  for (const r of D.routes.filter((r) => r.status === "confirmed")) for (const [name, c] of must) {
+    const answers = D.answers.filter((a) => a.workflow_id === r.workflow_id && a.cell === name && (c.level === "work" ? a.route_id === null : a.route_id === r.id));
+    const st = cellState(answers, []); total++; if (st.state === "followable") good++; if (st.views > 1) twoViews++;
+  }
+  const candidates = D.routes.filter((r) => r.status === "candidate");
+  const closed = D.sittings.filter((s) => s.ended_at && s.state && s.state.new_at_close != null).slice(0, 2);
+  const saturated = closed.length === 2 && closed.every((s) => s.state.new_at_close === 0);
+  const personName = (id) => (D.people.find((p) => p.id === id) || {}).name || "?";
+
+  const name = el("input", { type: "text", placeholder: "Name" }), role = el("input", { type: "text", placeholder: "Role (optional)" });
+  const people = el("section", { id: "people" }, el("h2", {}, "People and their links"),
+    el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "Sittings"), el("th", {}, "Link"))),
+      el("tbody", {}, D.people.filter((p) => !p.is_admin).map((p) => {
+        const sits = D.sittings.filter((s) => s.person_id === p.id);
+        return el("tr", {}, el("td", {}, p.name), el("td", {}, p.role || ""),
+          el("td", {}, sits.length ? `${sits.length}, last ${when(sits[0].started_at)}${sits[0].ended_at ? ", finished" : ", in progress"}` : "Not started"),
+          el("td", {}, el("div", { class: "row" }, el("code", {}, linkFor(p)), el("button", { onclick: (e) => { navigator.clipboard.writeText(linkFor(p)); e.target.textContent = "Copied"; } }, "Copy"))));
+      }), !D.people.some((p) => !p.is_admin) ? el("tr", {}, el("td", { colspan: 4, class: "muted" }, "Nobody yet. Add someone below.")) : null)),
+    el("div", { class: "row", style: "margin-top:12px" }, name, role,
+      el("button", { class: "primary", onclick: async () => { if (!name.value.trim()) return name.focus(); await call({ action: "add_person", name: name.value.trim(), role: role.value.trim() }); load(); } }, "Add person")),
+    el("p", { class: "small muted" }, "Each link is private to that person. Anyone with the link can answer as them, so send it directly."));
+
+  const recon = el("section", { id: "reconcile" }, el("h2", {}, "To reconcile"),
+    el("h3", {}, `New ways of doing the work heard in interviews (${candidates.length})`),
+    candidates.length ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Piece of work"), el("th", {}, "What they called it"), el("th", {}, "Who"), el("th", {}, "The remark"), el("th", {}, ""))),
+      el("tbody", {}, candidates.map((r) => {
+        const others = D.routes.filter((o) => o.workflow_id === r.workflow_id && o.id !== r.id).map((o) => o.name).join("; ");
+        return el("tr", {}, el("td", {}, (D.workflows.find((w) => w.id === r.workflow_id) || {}).name, el("div", { class: "small muted" }, "Existing: " + others)),
+          el("td", {}, r.name), el("td", {}, r.named_by), el("td", { class: "small" }, r.heard_in || ""),
+          el("td", {}, el("div", { class: "row" },
+            el("button", { onclick: async () => { await call({ action: "route_update", id: r.id, status: "confirmed" }); load(); } }, "Keep as its own"),
+            el("button", { onclick: async () => { const n = prompt("New name for this way of doing the work:", r.name); if (n && n.trim()) { await call({ action: "route_update", id: r.id, name: n.trim() }); load(); } } }, "Rename"))));
+      }))) : el("p", { class: "muted" }, "None yet."),
+    el("h3", {}, "Names people use for the same work"),
+    (() => { const rows = D.workflows.map((w) => ({ w, m: D.mentions.filter((m) => m.workflow_id === w.id) })).filter((x) => x.m.length);
+      return rows.length ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Piece of work"), el("th", {}, "Who called it what"), el("th", {}, "Who runs it"))),
+        el("tbody", {}, rows.map(({ w, m }) => el("tr", {}, el("td", {}, w.name, w.named_by.startsWith("Draft") ? null : el("div", { class: "small muted" }, "New, named by " + w.named_by)),
+          el("td", {}, m.map((x) => el("div", {}, `"${x.their_name}" (${x.said_by})`, x.not_quite_same ? [" ", el("span", { class: "tag views" }, "not quite the same")] : null))),
+          el("td", {}, [...new Set(m.map((x) => x.runs_it ? x.said_by : x.who_runs).filter(Boolean))].join(", ")))))) : el("p", { class: "muted" }, "None yet."); })(),
+    el("h3", {}, "Corrections people made to their summary"),
+    (() => { const fixes = D.turns.filter((t) => t.mode === "summary" && t.answer && t.answer !== "(Confirmed as right.)");
+      return fixes.length ? fixes.map((t) => el("div", { class: "box" }, el("div", { class: "who" }, personName((D.sittings.find((s) => s.id === t.sitting_id) || {}).person_id), " · ", when(t.answered_at)), el("p", {}, t.answer))) : el("p", { class: "muted" }, "None yet."); })(),
+    el("h3", {}, `Example files people say they added (${D.files.length})`),
+    D.files.length ? el("table", {}, el("tbody", {}, D.files.map((f) => el("tr", {}, el("td", {}, f.file_name), el("td", {}, f.holder),
+      el("td", {}, (D.workflows.find((w) => w.id === f.workflow_id) || {}).name || "", " · ", (D.routes.find((r) => r.id === f.route_id) || {}).name || ""), el("td", {}, when(f.created_at)))))) : el("p", { class: "muted" }, "None yet."));
+
+  const table = el("section", { id: "table" }, el("h2", {}, "The table"),
+    D.workflows.map((w) => {
+      const routes = D.routes.filter((r) => r.workflow_id === w.id);
+      const d = el("details", { class: "work", open: openWork.has(w.id) }, el("summary", {}, w.name, " ", el("span", { class: "small muted" }, `${routes.length} way${routes.length === 1 ? "" : "s"}`)),
+        el("h3", {}, "About the piece of work"), cellTable(cellRows(w.id, null, "work")),
+        routes.map((r) => [el("h3", {}, "Way of doing it: " + r.name, r.status === "candidate" ? [" ", el("span", { class: "tag candidate" }, "candidate")] : null),
+          r.heard_in && r.status === "confirmed" ? el("p", { class: "small muted" }, r.heard_in) : null, cellTable(cellRows(w.id, r.id, "route"))]));
+      d.addEventListener("toggle", () => { d.open ? openWork.add(w.id) : openWork.delete(w.id); });
+      return d;
+    }));
+
+  const log = el("section", { id: "log" }, el("h2", {}, "What the orchestrator did"),
+    D.sittings.length ? D.sittings.map((s) => {
+      const turns = D.turns.filter((t) => t.sitting_id === s.id).sort((a, b) => a.n - b.n);
+      return el("details", {}, el("summary", {}, `${personName(s.person_id)} · ${when(s.started_at)} · ${turns.length} question${turns.length === 1 ? "" : "s"} · ${s.ended_at ? "finished" : "in progress"}`),
+        el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "#"), el("th", {}, "Mode and why"), el("th", {}, "Question and answer"), el("th", {}, "What was filed"))),
+          el("tbody", {}, turns.map((t) => el("tr", {}, el("td", {}, t.n),
+            el("td", { style: "width:230px" }, el("span", { class: "tag" }, t.mode), t.cell && t.mode === "depth" ? " " + label(t.cell) : "", el("div", { class: "reason" }, t.reason || "")),
+            el("td", {}, el("p", { class: "said" }, el("span", { class: "who" }, "Asked: "), t.question), el("p", { class: "said" }, el("span", { class: "who" }, "Answer: "), t.answer || el("span", { class: "muted" }, "waiting"))),
+            el("td", { class: "small", style: "width:280px" }, (t.filed || []).map((f) => el("div", {}, el("b", {}, f.tool), " ", f.cell ? label(f.cell) + ": " : "", f.value || f.name || f.their_name || f.who_would_know || "", f.confidence ? ` (${f.confidence})` : "", f.filed_under && f.filed_under !== f.their_name ? ` → ${f.filed_under}` : "", f.result ? ` [${f.result}]` : ""))))))));
+    }) : el("p", { class: "muted" }, "No interviews yet."));
+
+  app.replaceChildren(
+    el("h1", {}, "Work capture console"),
+    el("p", { class: "muted" }, "Day One / InsightBrain · model ", D.model, " · ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); load(); } }, "Refresh")),
+    el("div", { class: "stats" },
+      el("div", {}, el("b", {}, D.workflows.length), "pieces of work"),
+      el("div", {}, el("b", {}, D.routes.filter((r) => r.status === "confirmed").length), "ways of doing them"),
+      el("div", {}, el("b", {}, `${good} of ${total}`), "required cells followable"),
+      el("div", {}, el("b", {}, twoViews), "required cells with more than one view"),
+      el("div", {}, el("b", {}, candidates.length), "new ways to reconcile"),
+      el("div", {}, el("b", {}, saturated ? "Yes" : "Not yet"), "breadth covered")),
+    el("nav", {}, el("a", { href: "#people" }, "People"), el("a", { href: "#reconcile" }, "To reconcile"), el("a", { href: "#table" }, "The table"), el("a", { href: "#log" }, "Orchestrator log")),
+    people, recon, table, log);
+}
+async function load() {
+  try { D = await call({ action: "console" }); render(); }
+  catch (e) { app.replaceChildren(el("h1", {}, "Console"), el("p", {}, e.message)); }
+}
+load();
+</script>
+</body>
+</html>

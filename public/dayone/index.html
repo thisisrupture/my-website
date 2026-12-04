@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>How you do the work</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #efeeea; --ink: #303030; --mint: #51d4b2; --mint-ink: #1f5b4a; --coral: #FE1849;
+    --muted: rgba(48, 48, 48, 0.62); --faint: rgba(48, 48, 48, 0.35);
+    --serif: "Fraunces", "Times New Roman", Georgia, serif;
+    --sans: "Epilogue", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--paper); color: var(--ink); }
+  body { font-family: var(--sans); font-size: 17px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  main { max-width: 720px; margin: 0 auto; padding: 9vh 24px 96px; }
+  .eyebrow { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 28px; }
+  h1, .question { font-family: var(--serif); font-weight: 400; line-height: 1.22; margin: 0 0 28px; text-wrap: balance; }
+  h1 { font-size: clamp(30px, 5vw, 42px); }
+  .question { font-size: clamp(26px, 4.4vw, 36px); }
+  .summary { font-family: var(--serif); font-size: 20px; line-height: 1.5; white-space: pre-wrap; margin: 0 0 28px; }
+  p { margin: 0 0 16px; max-width: 62ch; }
+  .small { font-size: 15px; color: var(--muted); }
+  textarea, input[type=text] {
+    width: 100%; font: inherit; color: inherit; background: #fff; border: 1.5px solid var(--ink); border-radius: 10px; padding: 14px 16px;
+  }
+  textarea { min-height: 150px; resize: vertical; }
+  textarea:focus, input:focus, button:focus-visible, a:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+  button { font: inherit; font-weight: 500; cursor: pointer; border-radius: 999px; padding: 12px 22px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); }
+  button.primary { background: var(--mint); }
+  button.primary:hover { background: #43b89a; }
+  button.quiet { border-color: var(--faint); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.mic[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+  .links { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+  .links button { border: 0; padding: 0; border-radius: 0; font-weight: 400; font-size: 15px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  a { color: inherit; text-underline-offset: 3px; }
+  .panel { margin-top: 16px; padding: 16px; border: 1.5px solid var(--faint); border-radius: 10px; }
+  .error { color: #7a2326; margin-top: 16px; }
+  .wait { color: var(--muted); margin-top: 16px; min-height: 1.5em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"><p class="small">One moment…</p></main>
+
+<script>
+const API = "https://upflzhglbfkslwysopll.supabase.co/functions/v1/capture";
+// The private link carries the key after the # so it is not sent to the web server. ?t= still works.
+const token = decodeURIComponent(location.hash.slice(1)) || new URLSearchParams(location.search).get("t") || "";
+const app = document.getElementById("app");
+let state = null, busy = false, recog = null;
+
+// Small helper for building elements without writing HTML strings.
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v === true) n.setAttribute(k, "");
+    else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return n;
+}
+async function call(body) {
+  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, ...body }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+async function go(body, waitText) {
+  if (busy) return;
+  busy = true; stopMic();
+  app.querySelectorAll("button, textarea, input").forEach((b) => (b.disabled = true));
+  const wait = app.querySelector(".wait"); if (wait) wait.textContent = waitText || "Thinking about what to ask next…";
+  const err = app.querySelector(".error"); if (err) err.textContent = "";
+  try { state = await call(body); busy = false; render(); }
+  catch (e) {
+    busy = false;
+    app.querySelectorAll("button, textarea, input").forEach((b) => (b.disabled = false));
+    if (wait) wait.textContent = "";
+    if (err) err.textContent = e.message + " Your answer is still here. Please try again.";
+    else app.replaceChildren(el("p", { class: "error" }, e.message));
+  }
+}
+const draftKey = () => "capture-draft-" + (state && state.question ? state.question.id : "");
+function saveDraft(v) { try { localStorage.setItem(draftKey(), v); } catch (e) {} }
+function loadDraft() { try { return localStorage.getItem(draftKey()) || ""; } catch (e) { return ""; } }
+
+// Voice: the browser's own dictation, where it has one.
+function stopMic() { if (recog) { try { recog.stop(); } catch (e) {} recog = null; } }
+function micButton(box) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+  const b = el("button", { class: "mic", type: "button", "aria-pressed": "false" }, "Talk instead");
+  b.addEventListener("click", () => {
+    if (recog) { stopMic(); b.setAttribute("aria-pressed", "false"); b.textContent = "Talk instead"; return; }
+    const r = new SR(); r.lang = "en-GB"; r.continuous = true; r.interimResults = true;
+    const base = box.value ? box.value.replace(/\s*$/, " ") : "";
+    let finalText = "";
+    r.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript + " "; else interim += ev.results[i][0].transcript;
+      }
+      box.value = base + finalText + interim; saveDraft(box.value);
+    };
+    r.onend = () => { if (recog === r) { recog = null; b.setAttribute("aria-pressed", "false"); b.textContent = "Talk instead"; } };
+    r.onerror = () => {};
+    recog = r; r.start(); b.setAttribute("aria-pressed", "true"); b.textContent = "Listening. Tap to stop";
+  });
+  return b;
+}
+
+function render() {
+  const s = state;
+  if (!token) return app.replaceChildren(el("h1", {}, "This page needs your personal link."), el("p", {}, "Please open the link you were sent."));
+  if (s.stage === "new") return app.replaceChildren(
+    el("p", { class: "eyebrow" }, "Day One · how we do the work"),
+    el("h1", {}, `Hello ${s.name}. I'd like to ask you how you actually do your work.`),
+    el("p", {}, "It is a conversation, one question at a time, about 20 questions at most. Talk or type, and ramble as much as you like: the detail is the useful part."),
+    el("p", {}, "If you don't know something, say so. There is a button for it on every question, and it tells us who to ask instead."),
+    el("p", {}, "You can stop at any point. This link brings you back to where you left off."),
+    el("p", {}, "I may ask for a real example, such as a past report. Examples go in a Day One shared folder and stay on Day One's own server. We want the shape of your output, not what it found."),
+    el("p", { class: "small" }, "The questions are chosen by an AI model (Claude, made by Anthropic), so what you type or say here is sent to it. It is not used to train any model and is deleted from Anthropic's systems within 30 days. Please don't name clients, brands or products; \"a cardiology launch\" is enough."),
+    el("div", { class: "row" }, el("button", { class: "primary", onclick: () => go({ action: "start" }, "Getting started…") }, "Start")),
+    el("p", { class: "wait" }), el("p", { class: "error" }),
+  );
+  if (s.stage === "finished") return app.replaceChildren(
+    el("p", { class: "eyebrow" }, "Day One · how we do the work"),
+    el("h1", {}, `Thank you, ${s.name}. That is everything for now.`),
+    el("p", {}, "Your answers are saved. If you think of something else, or have more time later, you can carry on."),
+    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => go({ action: "start" }, "Picking up…") }, "Carry on")),
+    el("p", { class: "wait" }), el("p", { class: "error" }),
+  );
+  const q = s.question;
+  const send = (extra, wait) => go({ action: "answer", turn_id: q.id, ...extra }, wait);
+  const left = s.left > 0 ? `Up to ${s.left} more question${s.left === 1 ? "" : "s"}. Stop whenever you like.` : "Nearly done.";
+
+  if (q.kind === "file") {
+    const name = el("input", { type: "text", placeholder: "File name, so we can find it", "aria-label": "File name" });
+    return app.replaceChildren(
+      el("p", { class: "eyebrow" }, "An example, if you have one"),
+      el("p", { class: "question" }, q.text),
+      s.folder ? el("p", {}, el("a", { href: s.folder, target: "_blank", rel: "noopener" }, "Open the shared folder"), " (opens in a new tab), add the file, then tell me its name.") : null,
+      name,
+      el("div", { class: "row" },
+        el("button", { class: "primary", onclick: () => name.value.trim() ? send({ file_name: name.value.trim() }) : name.focus() }, "I've added it"),
+        el("button", { class: "quiet", onclick: () => send({}) }, "Not now")),
+      el("p", { class: "wait" }), el("p", { class: "error" }),
+    );
+  }
+  if (q.kind === "summary") {
+    const fix = el("textarea", { placeholder: "Anything I got wrong or missed? Leave empty if it is right.", "aria-label": "Corrections" });
+    fix.style.minHeight = "110px";
+    return app.replaceChildren(
+      el("p", { class: "eyebrow" }, "What I took from you"),
+      el("p", { class: "summary" }, q.text),
+      fix,
+      el("div", { class: "row" },
+        el("button", { class: "primary", onclick: () => fix.value.trim() ? send({ text: fix.value.trim() }, "Saving…") : send({ ok: true }, "Saving…") }, "Done")),
+      el("p", { class: "small" }, "Press Done with the box empty if I have it right."),
+      el("p", { class: "wait" }), el("p", { class: "error" }),
+    );
+  }
+  const box = el("textarea", { placeholder: "Take as long as you like…", "aria-label": "Your answer" });
+  box.value = loadDraft();
+  box.addEventListener("input", () => saveDraft(box.value));
+  const who = el("input", { type: "text", placeholder: "Who would know? (optional)", "aria-label": "Who would know" });
+  const dkPanel = el("div", { class: "panel", hidden: true },
+    el("p", { class: "small" }, "No problem. If you can, tell me who to ask instead."), who,
+    el("div", { class: "row" }, el("button", { class: "quiet", onclick: () => send({ dont_know: true, who: who.value.trim() }) }, "Move on")));
+  const pausePanel = el("div", { class: "panel", hidden: true },
+    el("p", {}, "Everything so far is saved. Open the same link whenever you are ready and you will be back at this question."));
+  const mic = micButton(box);
+  app.replaceChildren(
+    el("p", { class: "eyebrow" }, left),
+    el("p", { class: "question" }, q.text),
+    box,
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => box.value.trim() ? send({ text: box.value.trim() }) : box.focus() }, "Send"),
+      mic,
+      el("button", { class: "quiet", onclick: () => { dkPanel.hidden = !dkPanel.hidden; if (!dkPanel.hidden) who.focus(); } }, "I don't know. Ask someone else")),
+    dkPanel,
+    el("p", { class: "wait" }), el("p", { class: "error" }),
+    el("div", { class: "links" },
+      el("button", { onclick: () => { pausePanel.hidden = false; } }, "Pause and come back later"),
+      el("button", { onclick: () => send({ stop: true, text: box.value.trim() }, "Wrapping up…") }, "That is all I have time for")),
+    pausePanel,
+  );
+  box.focus();
+}
+
+(async () => {
+  if (!token) { state = {}; return render(); }
+  try { state = await call({ action: "state" }); render(); }
+  catch (e) { app.replaceChildren(el("h1", {}, "This link did not work."), el("p", {}, e.message), el("p", { class: "small" }, "Please check you opened the full link you were sent.")); }
+})();
+</script>
+</body>
+</html>
