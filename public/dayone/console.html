@@ -78,6 +78,24 @@
   .ans .meta b { color: var(--ink); font-size: 14px; }
   .ans p { margin: 0; white-space: pre-wrap; }
   .headrow { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  /* The map */
+  .mapbox { background: #fff; border: 1.5px solid var(--ink); height: 640px; position: relative; overflow: hidden; }
+  .mapbox svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  .mapbox svg:active { cursor: grabbing; }
+  .mapbox .hint { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); background: rgba(255,255,255,0.85); padding: 2px 6px; border-radius: 6px; }
+  .mapbox .zoom { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
+  .mapbox .zoom button { padding: 3px 11px; background: #fff; }
+  .mlink { stroke: rgba(48,48,48,0.22); stroke-width: 1.2; fill: none; }
+  .mlink.way { stroke: rgba(48,48,48,0.45); stroke-width: 1.6; }
+  .mlink.next { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 4; }
+  .mnode { cursor: pointer; }
+  .mnode text { font-family: var(--sans); pointer-events: none; fill: var(--ink); }
+  .mnode.work text { font-size: 13px; font-weight: 600; }
+  .mnode.way text { font-size: 12px; fill: rgba(48,48,48,0.8); }
+  .mnode.cell text { font-size: 10.5px; fill: rgba(48,48,48,0.7); opacity: 0; }
+  .mnode.cell.show text, .mapbox.labels .mnode.cell text { opacity: 1; }
+  .dim { opacity: 0.12; }
+  .mnode.picked circle { stroke: var(--ink); stroke-width: 3; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -174,7 +192,7 @@ function pane() {
       answerList(c)]; }),
     SEL.cell ? el("p", { style: "margin:14px 0 0" }, el("button", { class: "linkish", onclick: () => { SEL = { w: w.id, r: r.id, cell: null }; redrawTable(); } }, "Show every cell for this way of working")) : null);
 }
-function redrawTable() { document.getElementById("table").replaceWith(drawTable()); }
+function redrawTable() { document.getElementById("table").replaceWith(drawTable()); const mp = document.getElementById("mappane"); if (mp) mp.replaceChildren(pane()); if (window.markPicked) markPicked(); }
 function drawTable() {
   const req = Object.keys(D.cells).filter((n) => D.cells[n].must), opt = Object.keys(D.cells).filter((n) => !D.cells[n].must);
   const rows = [];
@@ -232,6 +250,104 @@ async function downloadSheet(ev) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = `Team capture ${stamp}.csv`; a.click();
   }
   b.disabled = false; b.textContent = "Download as Excel";
+}
+
+// ---- the map: the same table drawn as a network. Nothing extra is stored; it is worked out from the answers each time. ----
+function mapData() {
+  const req = Object.keys(D.cells).filter((n) => D.cells[n].must);
+  const nodes = [], links = [], seen = new Set();
+  for (const w of D.workflows) {
+    const routes = D.routes.filter((r) => r.workflow_id === w.id);
+    nodes.push({ id: "w" + w.id, kind: "work", label: w.name, w, r: routes[0] });
+    for (const r of routes) {
+      nodes.push({ id: "r" + r.id, kind: "way", label: r.name === "Not yet described" ? "" : r.name, cand: r.status === "candidate", w, r });
+      links.push({ source: "w" + w.id, target: "r" + r.id, kind: "way" });
+    }
+    for (const n of req) {
+      const work = D.cells[n].level === "work";
+      for (const r of work ? routes.slice(0, 1) : routes) {
+        const c = cellData(w, r, n), id = "c" + (work ? w.id : r.id) + n;
+        nodes.push({ id, kind: "cell", label: SHORT[n] || label(n), state: c.state, views: c.views, w, r, cell: n });
+        links.push({ source: (work ? "w" + w.id : "r" + r.id), target: id, kind: "has" });
+      }
+    }
+  }
+  // "Before" and "after" are written as free text, so match the names of other pieces of work inside them.
+  const named = (text, name) => { const n = name.toLowerCase(), words = n.split(" "); return text.includes(n) || (words.length > 1 && text.includes(words.slice(0, 2).join(" "))) || (words[0].length >= 9 && text.includes(words[0])); };
+  for (const w of D.workflows) {
+    const text = D.answers.filter((a) => a.workflow_id === w.id && a.cell === "before_and_after" && a.kind === "said").map((a) => a.value).join(" ").toLowerCase();
+    const after = (text.split("after:")[1] || "").split("before:")[0], before = (text.split("before:")[1] || "").split("after:")[0];
+    for (const o of D.workflows) {
+      if (o.id === w.id) continue;
+      for (const [from, to, hit] of [[w, o, named(after, o.name)], [o, w, named(before, o.name)]]) {
+        const k = from.id + ">" + to.id;
+        if (hit && !seen.has(k)) { seen.add(k); links.push({ source: "w" + from.id, target: "w" + to.id, kind: "next" }); }
+      }
+    }
+  }
+  return { nodes, links };
+}
+function drawMap() {
+  return el("section", { id: "map" },
+    el("div", { class: "headrow" }, el("h2", {}, "The map"), el("label", { class: "small muted" }, el("input", { type: "checkbox", onchange: (e) => document.querySelector(".mapbox").classList.toggle("labels", e.target.checked) }), " Show every label")),
+    el("div", { class: "cov" },
+      el("div", {},
+        el("div", { class: "mapbox", id: "mapbox" }, el("p", { class: "muted", style: "padding:16px" }, "Drawing the map…")),
+        el("div", { class: "legend" }, el("span", {}, "Large dark circle: piece of work"), el("span", {}, "White circle: way of doing it"), el("span", {}, el("i", { class: "sq followable" }), "followable"), el("span", {}, el("i", { class: "sq thin" }), "thin"), el("span", {}, el("i", { class: "sq empty" }), "empty"),
+          el("span", {}, "Coral ring: more than one view"), el("span", {}, "Dashed arrow: leads to"))),
+      el("div", { id: "mappane" }, pane())));
+}
+async function startMap() {
+  const box = document.getElementById("mapbox"); if (!box) return;
+  try { if (!window.d3) await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"; sc.onload = ok; sc.onerror = no; document.head.append(sc); }); }
+  catch (e) { box.replaceChildren(el("p", { class: "muted", style: "padding:16px" }, "The map could not load its drawing library. The table above has the same information.")); return; }
+  const { nodes, links } = mapData(), W = 900, H = 640;
+  const fill = { followable: "#51d4b2", thin: "#cdf2e8", empty: "#ffffff", open: "#ffffff" };
+  const radius = (d) => d.kind === "work" ? 15 : d.kind === "way" ? 9 : 6;
+  const svg = d3.create("svg").attr("viewBox", [0, 0, W, H]).attr("role", "img").attr("aria-label", "Map of pieces of work, the ways of doing them and how complete each part is");
+  svg.append("defs").append("marker").attr("id", "arrow").attr("viewBox", "0 0 10 10").attr("refX", 22).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto-start-reverse")
+    .append("path").attr("d", "M0,0 L10,5 L0,10 z").attr("fill", "#303030");
+  const g = svg.append("g");
+  const link = g.append("g").selectAll("line").data(links).join("line").attr("class", (d) => "mlink " + d.kind).attr("marker-end", (d) => d.kind === "next" ? "url(#arrow)" : null);
+  const node = g.append("g").selectAll("g").data(nodes).join("g").attr("class", (d) => "mnode " + d.kind);
+  node.append("circle").attr("r", radius)
+    .attr("fill", (d) => d.kind === "work" ? "#303030" : d.kind === "way" ? "#ffffff" : fill[d.state])
+    .attr("stroke", (d) => d.kind === "cell" ? (d.views > 1 ? "#FE1849" : d.state === "followable" ? "#51d4b2" : d.state === "thin" ? "#9fe1cb" : "rgba(48,48,48,0.35)") : d.cand ? "#FE1849" : "#303030")
+    .attr("stroke-width", (d) => d.kind === "cell" ? (d.views > 1 ? 2.5 : 1.5) : 2)
+    .attr("stroke-dasharray", (d) => (d.kind === "cell" && (d.state === "empty" || d.state === "open")) || d.cand ? "3 2" : null);
+  node.append("text").attr("x", (d) => radius(d) + 5).attr("y", 4).text((d) => d.kind === "cell" && d.state === "open" ? d.label + " ?" : d.label);
+  node.append("title").text((d) => d.kind === "cell" ? `${d.w.name}: ${d.label}, ${d.state}${d.views > 1 ? ", " + d.views + " views" : ""}` : d.kind === "way" ? `${d.w.name}: ${d.r.name}` : d.w.name);
+  // who is joined to whom, for highlighting
+  const near = new Map(nodes.map((n) => [n.id, new Set([n.id])]));
+  const sim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id((d) => d.id).distance((l) => l.kind === "next" ? 190 : l.kind === "way" ? 70 : 34).strength((l) => l.kind === "next" ? 0.08 : 0.9))
+    .force("charge", d3.forceManyBody().strength((d) => d.kind === "work" ? -520 : d.kind === "way" ? -160 : -45))
+    .force("x", d3.forceX(W / 2).strength(0.04)).force("y", d3.forceY(H / 2).strength(0.06))
+    .force("collide", d3.forceCollide().radius((d) => radius(d) + (d.kind === "work" ? 26 : 6)));
+  links.forEach((l) => { near.get(l.source.id).add(l.target.id); near.get(l.target.id).add(l.source.id); });
+  sim.on("tick", () => {
+    link.attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y).attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+    node.attr("transform", (d) => `translate(${d.x},${d.y})`);
+  });
+  const focus = (d) => {
+    const keep = d ? new Set([...near.get(d.id)].flatMap((id) => d.kind === "work" ? [...near.get(id)] : [id])) : null;
+    node.classed("dim", (n) => keep && !keep.has(n.id)).classed("show", (n) => keep && keep.has(n.id));
+    link.classed("dim", (l) => keep && !(keep.has(l.source.id) && keep.has(l.target.id)));
+  };
+  window.markPicked = () => node.classed("picked", (n) => SEL && n.r && SEL.r === n.r.id && (n.kind === "cell" ? SEL.cell === n.cell : n.kind === "way" && !SEL.cell));
+  node.on("mouseenter", (ev, d) => focus(d)).on("mouseleave", () => focus(null))
+    .on("click", (ev, d) => { if (!d.r) return; SEL = { w: d.w.id, r: d.r.id, cell: d.kind === "cell" ? d.cell : null }; redrawTable(); });
+  node.call(d3.drag().on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(0.25).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; }).on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+  const zoom = d3.zoom().scaleExtent([0.3, 4]).on("zoom", (ev) => g.attr("transform", ev.transform));
+  svg.call(zoom).on("dblclick.zoom", null);
+  const fit = () => { const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y), x0 = Math.min(...xs) - 40, x1 = Math.max(...xs) + 160, y0 = Math.min(...ys) - 40, y1 = Math.max(...ys) + 40;
+    const k = Math.min(W / (x1 - x0), H / (y1 - y0), 1.6); svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity.translate((W - k * (x0 + x1)) / 2, (H - k * (y0 + y1)) / 2).scale(k)); };
+  sim.tick(260); sim.alpha(0.05).restart(); fit();
+  box.replaceChildren(svg.node(),
+    el("div", { class: "zoom" }, el("button", { onclick: () => svg.transition().call(zoom.scaleBy, 1.4) }, "+"), el("button", { onclick: () => svg.transition().call(zoom.scaleBy, 0.7) }, "−"), el("button", { onclick: fit }, "Fit")),
+    el("div", { class: "hint" }, "Drag to move, scroll to zoom, hover to trace, click to read the answers."));
+  markPicked();
 }
 
 function render() {
@@ -344,8 +460,9 @@ function render() {
       el("div", {}, el("b", {}, twoViews), "required cells with more than one view"),
       el("div", {}, el("b", {}, candidates.length), "new ways to reconcile"),
       el("div", {}, el("b", {}, saturated ? "Yes" : "Not yet"), "breadth covered")),
-    el("nav", {}, el("a", { href: "#people" }, "People"), el("a", { href: "#reconcile" }, "To reconcile"), el("a", { href: "#table" }, "The table"), el("a", { href: "#log" }, "Orchestrator log")),
-    people, recon, table, log);
+    el("nav", {}, el("a", { href: "#people" }, "People"), el("a", { href: "#reconcile" }, "To reconcile"), el("a", { href: "#table" }, "The table"), el("a", { href: "#map" }, "The map"), el("a", { href: "#log" }, "Orchestrator log")),
+    people, recon, table, drawMap(), log);
+  startMap();
 }
 async function load() {
   try { [D, HELD] = await Promise.all([call({ action: "console" }), rpc("capture_removed", {})]); render(); }
