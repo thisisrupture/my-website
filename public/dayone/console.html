@@ -434,7 +434,7 @@ function render() {
     (() => { const fixes = D.turns.filter((t) => t.mode === "summary" && t.answer && t.answer !== "(Confirmed as right.)");
       return fixes.length ? fixes.map((t) => el("div", { class: "box" }, el("div", { class: "who" }, personName((D.sittings.find((s) => s.id === t.sitting_id) || {}).person_id), " · ", when(t.answered_at)), el("p", {}, t.answer))) : el("p", { class: "muted" }, "None yet."); })(),
     el("h3", {}, `Example files people say they added (${D.files.length})`),
-    D.files.length ? el("table", {}, el("tbody", {}, D.files.map((f) => el("tr", {}, el("td", {}, f.file_name), el("td", {}, f.holder),
+    D.files.length ? el("table", {}, el("tbody", {}, D.files.map((f) => el("tr", {}, el("td", {}, f.file_name, f.about ? el("div", { class: "muted" }, f.about) : null), el("td", {}, f.holder),
       el("td", {}, (D.workflows.find((w) => w.id === f.workflow_id) || {}).name || "", " · ", (D.routes.find((r) => r.id === f.route_id) || {}).name || ""), el("td", {}, when(f.created_at)))))) : el("p", { class: "muted" }, "None yet."));
 
   const table = drawTable();
