@@ -6,25 +6,24 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Work capture console</title>
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/styles/tokens.css">
-<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --paper: #efeeea; --ink: #303030; --mint: #51d4b2; --mint-ink: #1f5b4a; --coral: #FE1849; --coral-ink: #7a2326;
     --muted: rgba(48, 48, 48, 0.62); --faint: rgba(48, 48, 48, 0.25);
-    --serif: "Fraunces", "Times New Roman", Georgia, serif;
-    --sans: "Epilogue", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --serif: var(--sans);
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
   main { max-width: 1180px; margin: 0 auto; padding: 32px 24px 96px; }
-  h1 { font-family: var(--serif); font-weight: 400; font-size: 34px; margin: 0 0 4px; }
-  h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 48px 0 12px; }
+  h1 { font-weight: 600; font-size: 28px; letter-spacing: -0.01em; margin: 0 0 4px; }
+  h2 { font-weight: 600; font-size: 20px; margin: 48px 0 12px; }
   h3 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
   .muted { color: var(--muted); } .small { font-size: 13px; }
   nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 0; }
   nav a, button { font: inherit; cursor: pointer; border-radius: 999px; padding: 6px 14px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); text-decoration: none; }
   button.primary { background: var(--mint); }
+  button.warn { background: var(--coral); border-color: var(--coral); color: #fff; }
   input[type=text] { font: inherit; padding: 7px 12px; border: 1.5px solid var(--ink); border-radius: 8px; background: #fff; min-width: 180px; }
   table { width: 100%; border-collapse: collapse; background: #fff; border: 1.5px solid var(--ink); }
   th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--faint); }
@@ -42,10 +41,43 @@
   details.work > summary { font-family: var(--serif); font-weight: 400; font-size: 20px; }
   .box { background: #fff; border: 1.5px solid var(--ink); padding: 14px 16px; margin: 8px 0; }
   .stats { display: flex; gap: 28px; flex-wrap: wrap; margin: 20px 0 0; }
-  .stats b { display: block; font-family: var(--serif); font-weight: 400; font-size: 28px; }
+  .stats b { display: block; font-weight: 600; font-size: 24px; }
   code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .reason { color: var(--muted); font-size: 13px; }
+  /* Coverage grid */
+  .cov { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .cov { grid-template-columns: minmax(0, 1fr); } }
+  table.grid { border: 1.5px solid var(--ink); background: #fff; }
+  table.grid th, table.grid td { padding: 7px 8px; border-bottom: 1px solid var(--faint); vertical-align: middle; }
+  table.grid th.c, table.grid td.c { text-align: center; width: 54px; padding: 7px 2px; }
+  table.grid thead th { font-size: 12px; }
+  table.grid tr.work td { background: var(--paper); font-weight: 600; padding-top: 10px; }
+  table.grid tr.work .aka { font-weight: 400; color: var(--muted); font-size: 13px; }
+  table.grid td.way { padding-left: 18px; }
+  table.grid td.opt { font-size: 12px; color: var(--muted); white-space: nowrap; text-align: right; }
+  .linkish { border: 0; padding: 0; border-radius: 0; background: none; text-align: left; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+  .linkish:hover { text-decoration-color: var(--ink); }
+  tr.sel td.way .linkish { font-weight: 600; }
+  .sq { width: 24px; height: 24px; padding: 0; border-radius: 6px; border: 1.5px solid var(--faint); background: #fff; font-size: 12px; line-height: 1; color: var(--muted); position: relative; vertical-align: middle; }
+  .sq.empty { border-style: dashed; }
+  .sq.thin { background: #cdf2e8; border-color: #9fe1cb; }
+  .sq.followable { background: var(--mint); border-color: var(--mint); }
+  .sq.views::after { content: ""; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--coral); border: 2px solid #fff; }
+  .sq:hover { border-color: var(--ink); }
+  .sq.sel { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; font-size: 13px; color: var(--muted); align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .sq { width: 14px; height: 14px; border-radius: 4px; pointer-events: none; }
+  .pane { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; background: #fff; border: 1.5px solid var(--ink); padding: 16px 18px; }
+  .pane h3 { margin: 0 0 2px; font-size: 17px; }
+  .pane h4 { margin: 20px 0 6px; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pane .spec { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  .ans { border-top: 1px solid var(--faint); padding: 10px 0; }
+  .ans .meta { font-size: 12px; color: var(--muted); margin: 0 0 4px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .ans .meta b { color: var(--ink); font-size: 14px; }
+  .ans p { margin: 0; white-space: pre-wrap; }
+  .headrow { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -56,8 +88,27 @@ const API = "https://upflzhglbfkslwysopll.supabase.co/functions/v1/capture";
 // The private link carries the key after the # so it is not sent to the web server. ?t= still works.
 const token = decodeURIComponent(location.hash.slice(1)) || new URLSearchParams(location.search).get("t") || "";
 const app = document.getElementById("app");
-let D = null;
-const openWork = new Set();
+// Removing and restoring people runs as database functions, called through Supabase's own API with the public key.
+const RPC = "https://upflzhglbfkslwysopll.supabase.co/rest/v1/rpc/";
+const PUBLIC_KEY = "sb_publishable_FMnmRrQj0iHNvBRQoKE_3Q_Lyf2AvLQ";
+async function rpc(name, args) {
+  const r = await fetch(RPC + name, { method: "POST", headers: { apikey: PUBLIC_KEY, Authorization: "Bearer " + PUBLIC_KEY, "content-type": "application/json" }, body: JSON.stringify({ p_token: token, ...args }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || "Something went wrong.");
+  return data;
+}
+// A button that asks once more before doing something.
+function twoStep(label, sure, run) {
+  const b = el("button", {}, label);
+  let armed = false, t = null;
+  b.addEventListener("click", async () => {
+    if (!armed) { armed = true; b.textContent = sure; b.classList.add("warn"); t = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove("warn"); }, 4000); return; }
+    clearTimeout(t); b.disabled = true; b.textContent = "Working…";
+    try { await run(); load(); } catch (e) { b.disabled = false; b.textContent = e.message; }
+  });
+  return b;
+}
+let D = null, HELD = [];
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -90,21 +141,98 @@ function cellState(answers, opens) {
   else if (opens.length) state = "open";
   return { state, views: people.size };
 }
-function cellRows(workflowId, routeId, level) {
-  return Object.entries(D.cells).filter(([, c]) => c.level === level).map(([name, c]) => {
-    const answers = D.answers.filter((a) => a.workflow_id === workflowId && a.cell === name && (level === "work" ? a.route_id === null : a.route_id === routeId));
-    const opens = D.opens.filter((o) => o.workflow_id === workflowId && o.cell === name && (level === "work" ? o.route_id === null : o.route_id === routeId));
-    const st = cellState(answers, opens);
-    return el("tr", {},
-      el("td", { class: "cell" }, label(name), c.must ? [" ", el("span", { class: "tag must" }, "required")] : null),
-      el("td", { class: "state" }, el("span", { class: "tag " + st.state }, st.state), st.views > 1 ? [" ", el("span", { class: "tag views" }, st.views + " views")] : null),
-      el("td", {},
-        answers.map((a) => el("p", { class: "said" }, el("span", { class: "who" }, a.holder), a.kind === "agrees" ? " agrees with what is there." : [" (" + a.confidence + "): ", a.value])),
-        opens.map((o) => el("p", { class: "said muted" }, el("span", { class: "who" }, o.holder), " did not know", o.who_would_know ? ". Ask " + o.who_would_know + "." : ".")),
-        !answers.length && !opens.length ? el("span", { class: "muted" }, "Nothing yet") : null));
-  });
+// ---- the coverage grid ----
+let SEL = null;   // { w: workflow id, r: route id, cell: name or null }
+const SHORT = { triggers: "Triggers", decision: "Decision", process: "Process", decision_ready_output: "Output", decision_ready_criteria: "Criteria", what_goes_wrong: "Goes wrong" };
+function cellData(w, r, name) {
+  const work = D.cells[name].level === "work";
+  const answers = D.answers.filter((a) => a.workflow_id === w.id && a.cell === name && (work ? a.route_id === null : a.route_id === r.id));
+  const opens = D.opens.filter((o) => o.workflow_id === w.id && o.cell === name && (work ? o.route_id === null : o.route_id === r.id));
+  return { answers, opens, ...cellState(answers, opens) };
 }
-const cellTable = (rows) => el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Cell"), el("th", {}, "State"), el("th", {}, "Who said what"))), el("tbody", {}, rows));
+function answerList(c) {
+  return [
+    c.answers.map((a) => el("div", { class: "ans" },
+      el("div", { class: "meta" }, el("b", {}, a.holder), a.kind === "agrees" ? "agrees with what is there" : el("span", { class: "tag " + a.confidence }, a.confidence),
+        a.source === "draft" ? "from your spreadsheet" : a.source, a.source === "draft" ? null : when(a.created_at)),
+      a.kind === "agrees" ? null : el("p", {}, a.value))),
+    c.opens.map((o) => el("div", { class: "ans" }, el("div", { class: "meta" }, el("b", {}, o.holder), "did not know"), o.who_would_know ? el("p", {}, "Suggested asking: " + o.who_would_know) : null)),
+    !c.answers.length && !c.opens.length ? el("p", { class: "muted" }, "Nothing yet.") : null,
+  ];
+}
+function pane() {
+  const w = SEL && D.workflows.find((x) => x.id === SEL.w), r = SEL && D.routes.find((x) => x.id === SEL.r);
+  if (!w || !r) return el("div", { class: "pane" }, el("h3", {}, "Who said what"),
+    el("p", { class: "muted" }, "Click a square to read the answers in that cell. Click a name to read everything for that way of working."));
+  const names = Object.keys(D.cells);
+  const order = SEL.cell ? [SEL.cell] : [...names.filter((n) => D.cells[n].must), ...names.filter((n) => !D.cells[n].must)];
+  return el("div", { class: "pane" },
+    el("h3", {}, w.name), el("p", { class: "muted", style: "margin:0" }, r.name, r.status === "candidate" ? [" ", el("span", { class: "tag candidate" }, "candidate")] : null),
+    order.map((n) => { const c = cellData(w, r, n); return [
+      el("h4", {}, label(n), el("span", { class: "tag " + c.state }, c.state), c.views > 1 ? el("span", { class: "tag views" }, c.views + " views") : null, D.cells[n].must ? el("span", { class: "tag must" }, "required") : null),
+      el("p", { class: "spec" }, D.cells[n].spec, D.cells[n].level === "work" ? " Shared by every way of doing this work." : ""),
+      answerList(c)]; }),
+    SEL.cell ? el("p", { style: "margin:14px 0 0" }, el("button", { class: "linkish", onclick: () => { SEL = { w: w.id, r: r.id, cell: null }; redrawTable(); } }, "Show every cell for this way of working")) : null);
+}
+function redrawTable() { document.getElementById("table").replaceWith(drawTable()); }
+function drawTable() {
+  const req = Object.keys(D.cells).filter((n) => D.cells[n].must), opt = Object.keys(D.cells).filter((n) => !D.cells[n].must);
+  const rows = [];
+  for (const w of D.workflows) {
+    const aka = [...new Set(D.mentions.filter((m) => m.workflow_id === w.id).map((m) => m.their_name).filter((n) => n.toLowerCase() !== w.name.toLowerCase()))];
+    rows.push(el("tr", { class: "work" }, el("td", { colspan: req.length + 2 }, w.name, aka.length ? el("span", { class: "aka" }, "  also called " + aka.join(", ")) : null)));
+    for (const r of D.routes.filter((x) => x.workflow_id === w.id)) {
+      const filled = opt.filter((n) => cellData(w, r, n).answers.some((a) => a.kind === "said")).length;
+      rows.push(el("tr", { class: SEL && SEL.r === r.id ? "sel" : "" },
+        el("td", { class: "way" }, el("button", { class: "linkish", onclick: () => { SEL = { w: w.id, r: r.id, cell: null }; redrawTable(); } }, r.name), r.status === "candidate" ? [" ", el("span", { class: "tag candidate" }, "candidate")] : null),
+        req.map((n) => { const c = cellData(w, r, n); const on = SEL && SEL.r === r.id && SEL.cell === n;
+          return el("td", { class: "c" }, el("button", { class: `sq ${c.state}${c.views > 1 ? " views" : ""}${on ? " sel" : ""}`, title: `${label(n)}: ${c.state}${c.views > 1 ? ", " + c.views + " views" : ""}`,
+            "aria-label": `${w.name}, ${r.name}, ${label(n)}: ${c.state}`, onclick: () => { SEL = { w: w.id, r: r.id, cell: n }; redrawTable(); } }, c.state === "open" ? "?" : "")); }),
+        el("td", { class: "opt" }, `${filled} of ${opt.length} other`)));
+    }
+  }
+  return el("section", { id: "table" },
+    el("div", { class: "headrow" }, el("h2", {}, "The table"), el("button", { onclick: downloadSheet }, "Download as Excel")),
+    el("div", { class: "cov" },
+      el("div", {},
+        el("table", { class: "grid" }, el("thead", {}, el("tr", {}, el("th", {}, "Piece of work and way of doing it"), req.map((n) => el("th", { class: "c" }, SHORT[n] || label(n))), el("th", {}, ""))), el("tbody", {}, rows)),
+        el("div", { class: "legend" }, el("span", {}, el("i", { class: "sq followable" }), "followable"), el("span", {}, el("i", { class: "sq thin" }), "thin"), el("span", {}, el("i", { class: "sq empty" }), "empty"),
+          el("span", {}, el("i", { class: "sq" }, "?"), "nobody knew"), el("span", {}, el("i", { class: "sq thin views" }), "more than one view"))),
+      pane()));
+}
+// The same data as one row per way of working, in the column order of the original spreadsheet.
+async function downloadSheet(ev) {
+  const b = ev.target; b.disabled = true; b.textContent = "Preparing…";
+  const cols = [["Workflow"], ["Triggers", "triggers"], ["Who asks, and who uses the output", "who_asks"], ["The decision", "decision"], ["Context", "context"], ["Who we hear from", "who_we_hear_from"],
+    ["Viability and research", "viability"], ["Offering"], ["Process", "process"], ["Frameworks and methodology", "frameworks"], ["Time and people", "time_and_people"], ["Checks and sign-off", "checks_and_sign_off"],
+    ["Decision-ready output", "decision_ready_output"], ["Decision-ready criteria", "decision_ready_criteria"], ["KPIs", "kpis"], ["How long the work is relevant", "shelf_life"], ["Before and after", "before_and_after"],
+    ["What goes wrong", "what_goes_wrong"], ["Modules", "modules"], ["Status"], ["Answered by"]];
+  const out = [cols.map((c) => c[0])];
+  for (const w of D.workflows) for (const r of D.routes.filter((x) => x.workflow_id === w.id)) {
+    const who = new Set();
+    out.push(cols.map(([head, cell]) => {
+      if (head === "Workflow") return w.name;
+      if (head === "Offering") return r.name;
+      if (head === "Status") return r.status;
+      if (head === "Answered by") return [...who].join(", ");
+      const c = cellData(w, r, cell);
+      c.answers.forEach((a) => who.add(a.holder));
+      return [...c.answers.filter((a) => a.kind === "said").map((a) => `${a.holder} (${a.confidence}): ${a.value}`), ...c.opens.map((o) => `${o.holder} did not know${o.who_would_know ? ". Ask " + o.who_would_know : ""}`)].join("\n\n");
+    }));
+    out[out.length - 1][cols.length - 1] = [...who].join(", ");
+  }
+  const stamp = new Date().toISOString().slice(0, 10);
+  try {
+    if (!window.XLSX) await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+    const ws = XLSX.utils.aoa_to_sheet(out); ws["!cols"] = cols.map((c, i) => ({ wch: i === 0 || c[0] === "Offering" ? 26 : 44 }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Team capture");
+    XLSX.writeFile(wb, `Team capture ${stamp}.xlsx`);
+  } catch (e) {   // if the Excel library cannot load, a CSV opens in Excel just the same
+    const csv = out.map((row) => row.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = `Team capture ${stamp}.csv`; a.click();
+  }
+  b.disabled = false; b.textContent = "Download as Excel";
+}
 
 function render() {
   const must = Object.entries(D.cells).filter(([, c]) => c.must);
@@ -120,16 +248,24 @@ function render() {
 
   const name = el("input", { type: "text", placeholder: "Name" }), role = el("input", { type: "text", placeholder: "Role (optional)" });
   const people = el("section", { id: "people" }, el("h2", {}, "People and their links"),
-    el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "Sittings"), el("th", {}, "Link"))),
+    el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "Sittings"), el("th", {}, "Link"), el("th", {}, ""))),
       el("tbody", {}, D.people.filter((p) => !p.is_admin).map((p) => {
         const sits = D.sittings.filter((s) => s.person_id === p.id);
         return el("tr", {}, el("td", {}, p.name), el("td", {}, p.role || ""),
           el("td", {}, sits.length ? `${sits.length}, last ${when(sits[0].started_at)}${sits[0].ended_at ? ", finished" : ", in progress"}` : "Not started"),
-          el("td", {}, el("div", { class: "row" }, el("code", {}, linkFor(p)), el("button", { onclick: (e) => { navigator.clipboard.writeText(linkFor(p)); e.target.textContent = "Copied"; } }, "Copy"))));
-      }), !D.people.some((p) => !p.is_admin) ? el("tr", {}, el("td", { colspan: 4, class: "muted" }, "Nobody yet. Add someone below.")) : null)),
+          el("td", {}, el("div", { class: "row" }, el("code", {}, linkFor(p)), el("button", { onclick: (e) => { navigator.clipboard.writeText(linkFor(p)); e.target.textContent = "Copied"; } }, "Copy"))),
+          el("td", {}, twoStep("Remove", "Remove " + p.name.split(" ")[0] + " and their answers?", () => rpc("capture_remove_person", { p_person: p.id }))));
+      }), !D.people.some((p) => !p.is_admin) ? el("tr", {}, el("td", { colspan: 5, class: "muted" }, "Nobody yet. Add someone below.")) : null)),
     el("div", { class: "row", style: "margin-top:12px" }, name, role,
       el("button", { class: "primary", onclick: async () => { if (!name.value.trim()) return name.focus(); await call({ action: "add_person", name: name.value.trim(), role: role.value.trim() }); load(); } }, "Add person")),
-    el("p", { class: "small muted" }, "Each link is private to that person. Anyone with the link can answer as them, so send it directly."));
+    el("p", { class: "small muted" }, "Each link is private to that person. Anyone with the link can answer as them, so send it directly."),
+    el("h3", {}, `Removed, held for 30 days (${HELD.length})`),
+    HELD.length ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "What is held"), el("th", {}, "Removed"), el("th", {}, "Deleted for good on"), el("th", {}, ""))),
+      el("tbody", {}, HELD.map((h) => el("tr", {}, el("td", {}, h.name), el("td", {}, h.role || ""),
+        el("td", {}, `${h.questions} question${h.questions === 1 ? "" : "s"}, ${h.answers} filed answer${h.answers === 1 ? "" : "s"}`),
+        el("td", {}, when(h.removed_at)), el("td", {}, new Date(h.purge_after).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })),
+        el("td", {}, twoStep("Put back", "Put " + h.name.split(" ")[0] + " back?", () => rpc("capture_restore_person", { p_removed: h.id }))))))) : el("p", { class: "muted" }, "Nobody."),
+    el("p", { class: "small muted" }, "Removing someone takes them, their link and everything they said out of the table. A copy is held here for 30 days, then deleted for good. Putting someone back restores their answers and the same link."));
 
   const recon = el("section", { id: "reconcile" }, el("h2", {}, "To reconcile"),
     el("h3", {}, `New ways of doing the work heard in interviews (${candidates.length})`),
@@ -155,16 +291,7 @@ function render() {
     D.files.length ? el("table", {}, el("tbody", {}, D.files.map((f) => el("tr", {}, el("td", {}, f.file_name), el("td", {}, f.holder),
       el("td", {}, (D.workflows.find((w) => w.id === f.workflow_id) || {}).name || "", " · ", (D.routes.find((r) => r.id === f.route_id) || {}).name || ""), el("td", {}, when(f.created_at)))))) : el("p", { class: "muted" }, "None yet."));
 
-  const table = el("section", { id: "table" }, el("h2", {}, "The table"),
-    D.workflows.map((w) => {
-      const routes = D.routes.filter((r) => r.workflow_id === w.id);
-      const d = el("details", { class: "work", open: openWork.has(w.id) }, el("summary", {}, w.name, " ", el("span", { class: "small muted" }, `${routes.length} way${routes.length === 1 ? "" : "s"}`)),
-        el("h3", {}, "About the piece of work"), cellTable(cellRows(w.id, null, "work")),
-        routes.map((r) => [el("h3", {}, "Way of doing it: " + r.name, r.status === "candidate" ? [" ", el("span", { class: "tag candidate" }, "candidate")] : null),
-          r.heard_in && r.status === "confirmed" ? el("p", { class: "small muted" }, r.heard_in) : null, cellTable(cellRows(w.id, r.id, "route"))]));
-      d.addEventListener("toggle", () => { d.open ? openWork.add(w.id) : openWork.delete(w.id); });
-      return d;
-    }));
+  const table = drawTable();
 
   const log = el("section", { id: "log" }, el("h2", {}, "What the orchestrator did"),
     D.sittings.length ? D.sittings.map((s) => {
@@ -191,7 +318,7 @@ function render() {
     people, recon, table, log);
 }
 async function load() {
-  try { D = await call({ action: "console" }); render(); }
+  try { [D, HELD] = await Promise.all([call({ action: "console" }), rpc("capture_removed", {})]); render(); }
   catch (e) { app.replaceChildren(el("h1", {}, "Console"), el("p", {}, e.message)); }
 }
 load();
