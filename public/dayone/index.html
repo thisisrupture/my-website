@@ -158,8 +158,9 @@ function pickList(m) {
 function bubble(m) {
   if (m.r === "n") return el("div", { class: "note" + (m.err ? " err" : "") }, m.t);
   if (m.r === "a" && m.k === "pick" && m.opts && state && state.question && state.question.id === m.id && !busy) return pickList(m);
-  if (m.r === "a" && m.k === "file" && state && state.folder) {
-    return el("div", { class: "msg a" }, m.t, "\n\n", el("a", { href: state.folder, target: "_blank", rel: "noopener" }, "Open the shared folder"), ", add the file, then send me its name.");
+  const f = m.f && m.f.url ? m.f : state && state.folder ? { name: "shared", url: state.folder } : null;
+  if (m.r === "a" && m.k === "file" && f) {
+    return el("div", { class: "msg a" }, m.t, "\n\n", el("a", { href: f.url, target: "_blank", rel: "noopener" }, `Open the ${f.name} folder`), ", add the file, then send me its name.");
   }
   return el("div", { class: "msg " + m.r }, m.t);
 }
@@ -256,7 +257,7 @@ function showNext() {
       for (const h of s.history) { push({ r: "a", t: h.q }); push({ r: "u", t: h.a }); }
     }
     const last = [...thread].reverse().find((m) => m.r === "a");
-    if (!last || last.id !== s.question.id) { picks = new Map(); push({ r: "a", t: s.question.text, k: s.question.kind, id: s.question.id, opts: s.question.options }); }
+    if (!last || last.id !== s.question.id) { picks = new Map(); push({ r: "a", t: s.question.text, k: s.question.kind, id: s.question.id, opts: s.question.options, f: s.question.folder }); }
   } else if (s.stage === "finished") {
     const more = s.ahead && s.ahead.works;
     const done = more
