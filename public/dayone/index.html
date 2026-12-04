@@ -229,7 +229,7 @@ function refreshComposer() {
   }
   ui.chips.classList.toggle("list", opts.length > 0);
   ui.chips.replaceChildren(...chips);
-  ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? progress(state.left) : "";
+  ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? progress(state.left, state.ahead) : "";
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);
 }
 
@@ -258,7 +258,10 @@ function showNext() {
     const last = [...thread].reverse().find((m) => m.r === "a");
     if (!last || last.id !== s.question.id) { picks = new Map(); push({ r: "a", t: s.question.text, k: s.question.kind, id: s.question.id, opts: s.question.options }); }
   } else if (s.stage === "finished") {
-    const done = `Thank you, ${s.name}. That is everything for now, and your answers are saved. If you think of something else, you can carry on.`;
+    const more = s.ahead && s.ahead.works;
+    const done = more
+      ? `Thank you, ${s.name}. That was really useful: it is the kind of detail only someone who does the work can give, and it shapes how InsightBrain will work for the whole team. Everything is saved. There is ${mins(s.ahead)} left across ${s.ahead.works === 1 ? "one more piece of work" : s.ahead.works + " more pieces of work"}. Carry on now, or come back with the same link whenever suits you.`
+      : `Thank you, ${s.name}. That is everything, and your answers are saved. It is the kind of detail only someone who does the work can give, and it shapes how InsightBrain will work for the whole team. If you think of something else, you can carry on.`;
     if (!thread.length || thread[thread.length - 1].t !== done) push({ r: "a", t: done });
   }
   dontKnow = false; refreshComposer();
@@ -313,15 +316,21 @@ async function begin(label) {
 // ---- the two screens ----
 const hello = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 // How far along, in words. The count is a ceiling, and most conversations end before it, so no numbers.
-const progress = (left) => left > 12 ? "Take your time. You can pause whenever you like." : left > 6 ? "About halfway." : left > 2 ? "Nearly there. A few more at most." : "Last one or two.";
+const mins = (a) => a && a.works ? `about ${a.minutes} minutes` : "";
+const progress = (left, a) => {
+  if (left <= 2) return a && a.works > 1 ? "Last one or two for now. A good place to pause after this." : "Last one or two.";
+  if (a && a.works) return `Roughly ${a.minutes} minutes left across ${a.works === 1 ? "one piece of work" : a.works + " pieces of work"}. Pause any time and come back.`;
+  return "Take your time. You can pause whenever you like.";
+};
 function welcome() {
   ui = {};
   app.replaceChildren(el("div", { class: "scroll" }, el("div", { class: "welcome" },
     el("h1", {}, `${hello()}, ${state.name}.`),
     el("p", {}, "I'd like to ask how you actually do your work."),
-    el("p", {}, "It is a conversation of about 20 questions at most. Talk or type, and ramble as much as you like: the detail is the useful part."),
+    el("p", {}, "You know this work better than anyone, which is why I'm asking you. What you tell me shapes how InsightBrain will work for the whole team."),
+    el("p", {}, "It takes about 15 minutes at a time. Pause whenever you like and come back as often as you need: I'll tell you roughly how long is left as we go. Talk or type, and ramble as much as you like: the detail is the useful part."),
     el("p", {}, "If you don't know something, say so. There is a button for it, and it tells us who to ask instead."),
-    el("p", {}, "You can stop at any point. This link brings you back to where you left off."),
+    el("p", {}, "This link always brings you back to where you left off."),
     el("p", {}, "I may ask for a real example, such as a past report. Examples go in a Day One shared folder and stay on Day One's own server. We want the shape of your output, not what it found."),
     el("p", { class: "thanks" }, "Thanks for making time for this. Kristian"),
     el("button", { class: "start", onclick: () => begin() }, "Start"),
@@ -338,7 +347,7 @@ function chat() {
   ui.send = el("button", { class: "icon send", type: "button", "aria-label": "Send", title: "Send", html: ICON.send, onclick: sendFromBox });
   ui.chips = el("div", { class: "chips" });
   ui.hint = el("p", { class: "hint" });
-  ui.pause = el("button", { class: "ghost", onclick: () => push({ r: "n", t: "Everything so far is saved. Open the same link whenever you are ready and you will be back at this question." }) }, "Pause");
+  ui.pause = el("button", { class: "ghost", onclick: () => push({ r: "n", t: "Everything so far is saved, and what you have given already is a real help. Open the same link whenever you are ready and you will be back at this question." + (state.ahead && state.ahead.works ? ` There is ${mins(state.ahead)} left in total.` : "") }) }, "Pause");
   ui.finish = el("button", { class: "ghost", onclick: () => submit({ stop: true, text: ui.box.value.trim() }, ui.box.value.trim() || "That is all I have time for") }, "Finish");
   app.replaceChildren(
     el("header", {}, el("div", { class: "title" }, "Day One · how we do the work"), el("div", { class: "acts" }, ui.pause, ui.finish)),
