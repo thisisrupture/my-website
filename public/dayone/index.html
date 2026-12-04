@@ -65,21 +65,31 @@
   .icon svg { width: 20px; height: 20px; }
   button:focus-visible, a:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
   .hint { margin: 8px 4px 0; font-size: 13px; color: var(--muted); text-align: center; min-height: 1.5em; }
-  /* Folders at the side: add a file at any point */
-  .side { position: fixed; right: 24px; top: 72px; width: 216px; z-index: 5; }
-  .side h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px 2px; }
-  .side .list { background: var(--white); border: 1px solid var(--faint); border-radius: 14px; overflow: hidden; }
-  .side button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 12px; font-size: 14px; line-height: 1.35; }
-  .side button + button { border-top: 1px solid var(--faint); }
-  .side button:hover:not(:disabled) { background: var(--paper); }
+  /* The panel beside the chat: their work and progress, and the folders */
+  .main { flex: 1; display: flex; min-height: 0; position: relative; }
+  .chatcol { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .side { flex: none; width: 300px; overflow-y: auto; border-left: 1px solid var(--faint); background: #f6f5f2; padding: 20px 18px 24px; }
+  .side h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .side h2 span { font-weight: 400; }
+  .side h2.gap { margin-top: 26px; }
+  .side .empty { font-size: 14px; color: var(--muted); margin: 0; }
+  .work { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 15px; }
+  .work i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--faint); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 700; }
+  .work.done { color: var(--muted); } .work.done i { background: var(--mint); border-color: var(--mint); color: var(--ink); }
+  .work.now { font-weight: 600; } .work.now i { border-color: var(--ink); }
+  .side button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px; font-size: 15px; line-height: 1.35; }
+  .side button:hover:not(:disabled) { background: var(--white); }
   .side button:disabled { opacity: 0.5; cursor: default; }
   .side small { display: block; font-size: 12px; color: var(--muted); }
   .addfile { display: none; }
-  @media (max-width: 1199px) {
+  @media (min-width: 960px) { .hint.time { visibility: hidden; } }
+  @media (max-width: 959px) {
     .addfile { display: inline-block; }
-    .side { display: none; top: 56px; right: 12px; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); overflow-y: auto; }
-    .side.open { display: block; } .side h2 { display: none; }
+    .side { display: none; position: absolute; top: 8px; right: 12px; z-index: 5; width: min(320px, calc(100vw - 24px)); max-height: calc(100% - 24px); border: 1px solid var(--faint); border-radius: 14px; background: var(--white); }
+    .side button:hover:not(:disabled) { background: var(--paper); }
+    .side.open { display: block; }
   }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   /* The tick-list */
   .picks { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; white-space: normal; }
   .pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--faint); }
@@ -255,10 +265,17 @@ function refreshComposer() {
   ui.hint.textContent = !q || dontKnow ? "" : kind === "pick" ? "Tick what applies, add anything missing, then send." : kind === "text" ? progress(state.left, state.ahead) : "";
   const folders = (state && state.folders) || [];
   const canAdd = live && !dontKnow && kind !== "file" && kind !== "summary";
-  ui.addfile.hidden = !folders.length || !q;
-  if (!folders.length || !q) ui.side.replaceChildren();
-  else ui.side.replaceChildren(el("h2", {}, "Add a file at any point"), el("div", { class: "list" },
-    folders.map((f) => { const b = el("button", { type: "button", onclick: (e) => addFile(e, f) }, f.name, el("small", {}, f.what)); b.disabled = !canAdd; return b; })));
+  ui.addfile.hidden = !q;
+  const a = (state && state.ahead) || {}, list = a.list || [];
+  if (!q) ui.side.replaceChildren();
+  else ui.side.replaceChildren(...[
+    el("h2", {}, "Your work", a.works ? el("span", {}, `about ${a.minutes} minutes left`) : list.length ? el("span", {}, "all covered") : null),
+    list.length ? list.map((w) => el("div", { class: "work " + w.state }, el("i", { "aria-hidden": "true" }, w.state === "done" ? "\u2713" : ""), w.name,
+        w.state === "done" ? el("span", { class: "sr" }, " (covered)") : w.state === "now" ? el("span", { class: "sr" }, " (talking about this now)") : null))
+      : el("p", { class: "empty" }, "Tell me what you run and it will appear here, so you can see how far through you are."),
+    folders.length ? el("h2", { class: "gap" }, "Add a file at any point") : null,
+    folders.map((f) => { const b = el("button", { type: "button", onclick: (e) => addFile(e, f) }, f.name, el("small", {}, f.what)); b.disabled = !canAdd; return b; })].flat(Infinity).filter(Boolean));
+  ui.hint.classList.toggle("time", !!q && !dontKnow && kind === "text");
   ui.pause.hidden = ui.finish.hidden = !(live && kind === "text" && !dontKnow);
 }
 
@@ -392,13 +409,13 @@ function chat() {
   ui.chips = el("div", { class: "chips" });
   ui.hint = el("p", { class: "hint" });
   ui.pause = el("button", { class: "ghost", onclick: () => push({ r: "n", t: "Everything so far is saved, and what you have given already is a real help. Open the same link whenever you are ready and you will be back at this question." + (state.ahead && state.ahead.works ? ` There is ${mins(state.ahead)} left in total.` : "") }) }, "Pause");
-  ui.side = el("aside", { class: "side", "aria-label": "Add a file" });
-  ui.addfile = el("button", { class: "ghost addfile", onclick: () => ui.side.classList.toggle("open") }, "Add a file");
+  ui.side = el("aside", { class: "side", "aria-label": "Your work and files" });
+  ui.addfile = el("button", { class: "ghost addfile", onclick: () => ui.side.classList.toggle("open") }, "Work and files");
   ui.finish = el("button", { class: "ghost", onclick: () => submit({ stop: true, text: ui.box.value.trim() }, ui.box.value.trim() || "That is all I have time for") }, "Finish");
   app.replaceChildren(
     el("header", {}, el("div", { class: "title" }, "Day One · how we do the work"), el("div", { class: "acts" }, ui.addfile, ui.pause, ui.finish)),
-    ui.scroll, ui.side,
-    el("footer", {}, el("div", { class: "col" }, ui.chips, el("div", { class: "composer" }, ui.box, ui.mic, ui.send), ui.hint)));
+    el("div", { class: "main" }, el("div", { class: "chatcol" }, ui.scroll,
+      el("footer", {}, el("div", { class: "col" }, ui.chips, el("div", { class: "composer" }, ui.box, ui.mic, ui.send), ui.hint))), ui.side));
   toBottom();
 }
 
