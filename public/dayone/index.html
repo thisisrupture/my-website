@@ -105,7 +105,14 @@
   /* The panel beside the chat: their work and progress, and the folders */
   .main { flex: 1; display: flex; min-height: 0; position: relative; }
   .chatcol { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .side { flex: none; width: 330px; overflow-y: auto; border-left: 1px solid var(--faint); background: #f6f5f2; padding: 20px 18px 24px; }
+  .side { flex: none; width: 330px; display: flex; flex-direction: column; border-left: 1px solid var(--faint); background: #f6f5f2; }
+  .sidebody { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 18px 24px; }
+  /* The squirrel: a This Is Rupture character who lives at the bottom of the side panel */
+  .sqdock { flex: none; position: relative; border-top: 1px solid var(--faint); background: var(--paper); }
+  .sqdock svg { display: block; width: 100%; height: auto; }
+  .sqdock .rsq-stage { cursor: pointer; overflow: hidden; }
+  .side .sqdock button.sqt { position: absolute; top: 6px; right: 8px; display: inline-flex; width: auto; padding: 3px 10px; font-size: 12px; color: var(--muted); border-radius: 999px; background: rgba(255, 255, 255, 0.7); }
+  .sqdock.off { padding: 8px 12px; background: transparent; } .side .sqdock.off button.sqt { position: static; }
   .side h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; }
   .side h2 span { font-weight: 400; }
   .side h2.gap { margin-top: 26px; }
@@ -136,7 +143,7 @@
     .addfile { display: inline-block; }
     .side { display: none; position: absolute; top: 8px; right: 12px; z-index: 5; width: min(320px, calc(100vw - 24px)); max-height: calc(100% - 24px); border: 1px solid var(--faint); border-radius: 14px; background: var(--white); }
     .side button:hover:not(:disabled), .side button:focus-visible { background: var(--paper); } .side button .ic { background: var(--paper); }
-    .side.open { display: block; }
+    .side.open { display: flex; } .sqdock { display: none; }
   }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   /* The tick-list */
@@ -171,6 +178,7 @@
 <body>
 <div class="app" id="app"></div>
 
+<script src="/dayone/squirrel.js"></script>
 <script>
 const API = "https://upflzhglbfkslwysopll.supabase.co/functions/v1/capture";
 // The private link carries the key after the # so it is not sent to the web server. ?t= still works.
@@ -188,6 +196,35 @@ let mine = [];          // the list they are building at the start: { name, runs
 let moreShown = false;  // whether colleagues' suggestions are showing
 let ui = {};            // the live elements
 const TOUCH = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+
+// ---- the squirrel ----
+let sq = null, sqOff = false, sqAsk = "", justSent = false;
+try { const v = localStorage.getItem("rsq-off"); sqOff = v === "1" || (v !== "0" && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+const sqDo = (fn) => { try { if (sq) fn(sq); } catch (e) {} };
+function setSq(off) {
+  sqOff = off; try { localStorage.setItem("rsq-off", off ? "1" : "0"); } catch (e) {}
+  sqDo((s) => s.hide(off));
+  ui.dock.classList.toggle("off", off); ui.sqT.textContent = off ? "Show the squirrel" : "Hide";
+}
+function mountSq() {
+  if (sq || !window.RuptureSquirrel) { if (!sq) ui.dock.hidden = true; return; }
+  try { sq = window.RuptureSquirrel.mount(ui.sqHost); setSq(sqOff); } catch (e) { sq = null; ui.dock.hidden = true; }
+}
+// What an answer is worth to him: a short one is a small nut, a long one is a lot of nuts.
+function feedSq(q, extra, shown) {
+  sqDo((s) => {
+    sqAsk = "";
+    if (q.kind === "file") {
+      if (extra.file_name) { store.set("files", String((+store.get("files") || 0) + 1)); s.fileAdded(); } else s.notNow();
+      return;
+    }
+    if (extra.dont_know) return s.fed("dontknow");
+    if (q.kind === "list") return s.fed((extra.items || []).length >= 4 ? "great" : "normal");
+    if (q.kind === "text") { const n = String(shown || "").trim().length; return s.fed(n < 30 ? "thin" : n > 500 ? "long" : "normal"); }
+    s.fed("normal");
+  });
+}
+function askSq(kind) { if (sqAsk !== kind) { sqAsk = kind; sqDo((s) => (kind ? s.ask(kind) : s.clear())); } }
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -285,6 +322,7 @@ function toggleMic() {
 
 function onType() {
   ui.box.style.height = "auto"; ui.box.style.height = Math.min(ui.box.scrollHeight, 220) + "px";
+  sqDo((s) => s.typing());
   if (state && state.question) store.set("draft", JSON.stringify({ id: state.question.id, v: ui.box.value }));
   refreshComposer();
 }
@@ -354,8 +392,8 @@ function refreshComposer() {
   const canAdd = live && !dontKnow && kind !== "file" && kind !== "summary";
   ui.addfile.hidden = !q;
   const a = (state && state.ahead) || {}, list = a.list || [];
-  if (!q) ui.side.replaceChildren();
-  else ui.side.replaceChildren(...[
+  if (!q) ui.sideBody.replaceChildren();
+  else ui.sideBody.replaceChildren(...[
     el("h2", {}, "Your work", a.works ? el("span", {}, `about ${a.minutes} minutes left`) : list.length ? el("span", {}, "all covered") : null),
     list.length ? list.map((w) => el("div", { class: "work " + w.state }, el("i", { "aria-hidden": "true" }, w.state === "done" ? "\u2713" : ""), w.name,
         w.state === "done" ? el("span", { class: "sr" }, " (covered)") : w.state === "now" ? el("span", { class: "sr" }, " (talking about this now)") : null))
@@ -416,6 +454,7 @@ async function addFile(e, f) {
   if (!TOUCH) openFolder(e, f.url); else window.open(f.url, "_blank", "noopener");
   busy = true; stopMic(); ui.kept2 = ui.box.value;
   push({ r: "u", t: `I have a file for ${f.name}` });
+  askSq(f.kind || "other");
   ui.box.value = ""; refreshComposer(); showTyping();
   try { state = await call({ action: "file_start", kind: f.kind }); busy = false; hideTyping(); showNext(); }
   catch (err) { busy = false; hideTyping(); thread.pop(); ui.thread.lastElementChild && ui.thread.lastElementChild.remove(); saveThread(); ui.box.value = ui.kept2 || ""; push({ r: "n", err: true, t: "That did not work. Please try again." }); refreshComposer(); }
@@ -439,7 +478,17 @@ function showNext() {
       ? `Thank you, ${s.name}. That was really useful: it is the kind of detail only someone who does the work can give, and it shapes how InsightBrain will work for the whole team. Everything is saved. There is ${mins(s.ahead)} left across ${s.ahead.works === 1 ? "one more piece of work" : s.ahead.works + " more pieces of work"}. Carry on now, or come back with the same link whenever suits you.`
       : `Thank you, ${s.name}. That is everything, and your answers are saved. It is the kind of detail only someone who does the work can give, and it shapes how InsightBrain will work for the whole team. If you think of something else, you can carry on.`;
     if (!thread.length || thread[thread.length - 1].t !== done) push({ r: "a", t: done });
+    if (justSent) {   // the ending: he shows what this person gave
+      const n = ((s.ahead && s.ahead.list) || []).filter((w) => w.state === "done").length, f = +store.get("files") || 0;
+      const lines = n ? ["You gave me", n === 1 ? "one piece of work" : n + " pieces of work", f ? (f === 1 ? "and one file" : "and " + f + " files") : null].filter(Boolean) : ["Thank you", "Everything is saved"];
+      sqAsk = ""; sqDo((x) => x.finish(lines));
+    }
   }
+  if (s.stage === "question") {
+    const q = s.question, f = q.kind === "file" ? (q.folder && q.folder.url ? q.folder : { url: s.folder }) : null;
+    askSq(f ? ((s.folders || []).find((x) => x.url === f.url) || {}).kind || "other" : "");
+  }
+  justSent = false;
   dontKnow = false; refreshComposer();
   if (!ui.box.disabled) ui.box.focus();
 }
@@ -452,6 +501,7 @@ async function submit(extra, shown) {
   thread = thread.filter((m) => !m.err); ui.thread.querySelectorAll(".err").forEach((n) => n.remove());
   if (ui.pickNode && q.kind === "pick") { const plain = el("div", { class: "msg a" }, q.text); ui.pickNode.replaceWith(plain); ui.pickNode = plain; }
   push({ r: "u", t: shown });
+  feedSq(q, extra || {}, shown); justSent = true;
   ui.box.value = ""; ui.box.style.height = "auto"; refreshComposer(); showTyping("Reading your answer…");
   try {
     state = await call({ action: "answer", turn_id: q.id, ...extra });
@@ -540,7 +590,11 @@ function chat() {
   ui.fic = el("span", { class: "fic", html: FICON.proposals, "aria-hidden": "true", hidden: true });
   ui.hint = el("p", { class: "hint" });
   ui.pause = el("button", { class: "ghost", onclick: () => push({ r: "n", t: "Everything so far is saved, and what you have given already is a real help. Open the same link whenever you are ready and you will be back at this question." + (state.ahead && state.ahead.works ? ` There is ${mins(state.ahead)} left in total.` : "") }) }, "Pause");
-  ui.side = el("aside", { class: "side", "aria-label": "Your work and files" });
+  ui.sideBody = el("div", { class: "sidebody" });
+  ui.sqHost = el("div", { class: "sqhost", "aria-hidden": "true" });
+  ui.sqT = el("button", { class: "sqt", type: "button", onclick: () => setSq(!sqOff) }, "Hide");
+  ui.dock = el("div", { class: "sqdock" }, ui.sqHost, ui.sqT);
+  ui.side = el("aside", { class: "side", "aria-label": "Your work and files" }, ui.sideBody, ui.dock);
   ui.now = el("div", { class: "now", hidden: true });
   ui.saved = el("span", { class: "saved", role: "status" });
   ui.prog = el("div", { class: "prog", "aria-hidden": "true" }, el("i"));
@@ -552,6 +606,7 @@ function chat() {
       ui.now, el("div", { class: "acts" }, ui.saved, ui.addfile, ui.pause, ui.finish), ui.prog),
     el("div", { class: "main" }, el("div", { class: "chatcol" }, ui.scroll,
       el("footer", {}, el("div", { class: "col" }, ui.chips, el("div", { class: "composer" }, ui.fic, ui.box, ui.mic, ui.send), ui.hint))), ui.side));
+  mountSq();
   toBottom();
 }
 
